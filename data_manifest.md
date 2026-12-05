@@ -3,7 +3,7 @@
 ## Training info
 
 | Item | Value |
-| --- | --- |
+|---|---|
 | Base | RoboTwin 2.0 at `ea8b211`, XPolicyLab at `6c6fb8e` |
 | Policy | ACT |
 | Task | beat_block_hammer |
@@ -20,50 +20,96 @@
 ## Round 0 (baseline)
 
 | Item | Value |
-| --- | --- |
+|---|---|
 | Checkpoint | `demo_clean-beat_block_hammer-aloha_agilex-joint-0` |
 | Eval device | cuda:0 |
 | Eval seeds | start at 100000 (some seeds are skipped by the expert check) |
 | Eval episodes | 100 (`test_num=100`) |
-| Success rate | 12/100 |
 | Eval log | `eval_log/eval_run0.log` |
 | Results folder | `eval_result/beat_block_hammer/ACT/demo_clean/demo_clean-beat_block_hammer-aloha_agilex-joint-0/` |
 
 ## Reproduce commands
 
 ```bash
-# 1. clone with the submodule, then set up the RoboTwin env (see the install doc)
+# 1. Clone the repository with submodules
 git clone --recurse-submodules git@github.com:kharryhsu/act-learning-from-mistakes.git
 cd act-learning-from-mistakes
 
-# 2. download the 50 demos
+# 2. Download the 50 expert demos
 bash scripts/download_xpolicylab_data.sh beat_block_hammer
 
-# 3. create the ACT env
+# 3. Create and install the ACT environment
 conda create -n act -c conda-forge --override-channels python=3.10 -y
 conda activate act
+
 cd XPolicyLab/policy/ACT
 bash install.sh
 
-# 4. convert the data for ACT
+# 4. Convert the data for ACT
 bash process_data.sh demo_clean beat_block_hammer aloha_agilex joint
 
-# 5. train (copy of train.sh with batch 6 and a checkpoint every 500 epochs)
+# 5. Train ACT (batch size 6, checkpoint every 500 epochs)
 cp train.sh train_run.sh
 sed -i 's/--batch_size 16/--batch_size 6/; s/--save_freq 6000/--save_freq 500/' train_run.sh
 bash train_run.sh demo_clean beat_block_hammer aloha_agilex joint 0 0
 
-# 6. eval, terminal 1 (policy server), wait until it says ready
-bash setup_eval_policy_server.sh RoboTwin beat_block_hammer demo_clean-beat_block_hammer-aloha_agilex-joint-0 aloha_agilex joint 0 0 act 18765
+# 6. Create and install the RoboTwin environment
+conda create -n RoboTwin -c conda-forge --override-channels python=3.10 -y
+conda activate RoboTwin
 
-# 7. eval, terminal 2 (simulator, saves the log)
-mkdir -p ../../../eval_log
-bash setup_eval_env_client.sh RoboTwin beat_block_hammer demo_clean-beat_block_hammer-aloha_agilex-joint-0 aloha_agilex joint 0 0 RoboTwin "ckpt_name=demo_clean-beat_block_hammer-aloha_agilex-joint-0,action_type=joint,test_num=100" 18765 localhost 2>&1 | tee ../../../eval_log/eval_run0.log
+cd /path/to/act-learning-from-mistakes
+bash scripts/_install.sh
 
-# 8. clean up
+# 7. Start the ACT policy server (terminal 1)
+# Activate the ACT environment and run the current policy-server command.
+conda activate act
+
+# 8. Run the RoboTwin evaluation client (terminal 2)
+# Activate the RoboTwin environment and run the current evaluation-client command.
+conda activate RoboTwin
+cd /path/to/act-learning-from-mistakes
+mkdir -p eval_log
+# Save the evaluation output to eval_log/eval_run0.log.
+
+# 9. Stop the policy server
 pkill -f setup_policy_server.py
+
+# 10. Extract the evaluation log into CSV
+# Run from the repository root.
+python3 extract_results.py eval_log/eval_run0.log "Round 0"
+
+# 11. Update the Markdown results from all round CSV files
+python3 update_manifest.py data_manifest.md
 ```
 
-## Later rounds
+## Evaluation results
 
-TODO
+The section below is generated from the CSV files in `eval_result_csv/`.
+Do not edit this section manually. Run `update_manifest.py` after extracting a new round.
+
+<!-- AUTO-GENERATED RESULTS START -->
+
+## Evaluation summary
+
+| Round | Episodes | Successes | Success rate | CSV |
+|---|---:|---:|---:|---|
+| Round 0 | 100 | 12 | 12.0% | `eval_result_csv/round_0.csv` |
+## Round 0 per-episode results
+
+- CSV: `eval_result_csv/round_0.csv`
+- Success: 12/100 (12.0%)
+
+Seeds in run order, 10 per row. **Bold = success.**
+
+ep  0-9 : **100000** 100002 100003 100007 100009 100010 100011 100012 100013 100014  
+ep 10-19: 100015 100017 100019 **100020** **100021** 100023 100026 100027 100028 100029  
+ep 20-29: 100032 100034 100035 100036 100037 100038 100039 100040 100041 100042  
+ep 30-39: 100044 100047 100048 100049 100051 100052 100053 100054 100055 **100056**  
+ep 40-49: 100057 100059 100061 100062 **100063** **100064** 100065 100066 100067 100068  
+ep 50-59: 100069 100070 100071 100072 **100073** 100074 100075 100077 100079 100080  
+ep 60-69: 100083 **100085** 100086 100087 100089 100090 100092 100093 100095 100096  
+ep 70-79: 100097 100100 100101 100102 100103 100104 100105 100107 100109 100110  
+ep 80-89: 100111 100112 100113 100114 100115 100116 100117 100118 **100119** 100120  
+ep 90-99: 100121 100122 100123 **100124** 100125 **100126** 100127 100128 100129 **100130**  
+
+<!-- AUTO-GENERATED RESULTS END -->
