@@ -294,7 +294,7 @@ def run(TASK_ENV, args):
 
 
 if __name__ == "__main__":
-    from test_render import Sapien_TEST
+    from scripts.test_render import Sapien_TEST
     Sapien_TEST()
 
     import torch.multiprocessing as mp
