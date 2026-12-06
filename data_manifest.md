@@ -31,54 +31,44 @@
 ## Reproduce commands
 
 ```bash
-# 1. Clone the repository with submodules
-git clone --recurse-submodules git@github.com:kharryhsu/act-learning-from-mistakes.git
-cd act-learning-from-mistakes
+# 1. Clone
+git clone --recurse-submodules -b dev-harry git@github.com:kharryhsu/ACT-learning-from-mistakes.git
+cd ACT-learning-from-mistakes
 
-# 2. Download the 50 expert demos
+# 2. RoboTwin environment
+conda create -n RoboTwin -c conda-forge --override-channels python=3.10 -y
+conda activate RoboTwin
+bash scripts/_install.sh
+
+# 3. Assets and data
+huggingface-cli login
+bash scripts/_download_assets.sh
 bash scripts/download_xpolicylab_data.sh beat_block_hammer
 
-# 3. Create and install the ACT environment
+# 4. ACT environment
 conda create -n act -c conda-forge --override-channels python=3.10 -y
 conda activate act
-
 cd XPolicyLab/policy/ACT
 bash install.sh
 
-# 4. Convert the data for ACT
+# 5. Convert data and train (batch 6, checkpoint every 500 epochs)
 bash process_data.sh demo_clean beat_block_hammer aloha_agilex joint
-
-# 5. Train ACT (batch size 6, checkpoint every 500 epochs)
 cp train.sh train_run.sh
 sed -i 's/--batch_size 16/--batch_size 6/; s/--save_freq 6000/--save_freq 500/' train_run.sh
 bash train_run.sh demo_clean beat_block_hammer aloha_agilex joint 0 0
 
-# 6. Create and install the RoboTwin environment
-conda create -n RoboTwin -c conda-forge --override-channels python=3.10 -y
+# 6. Eval, terminal 1 (policy server), wait until it says ready
+bash setup_eval_policy_server.sh RoboTwin beat_block_hammer demo_clean-beat_block_hammer-aloha_agilex-joint-0 aloha_agilex joint 0 0 act 18765
+
+# 7. Eval, terminal 2 (simulator, saves the log)
 conda activate RoboTwin
+mkdir -p ../../../eval_log
+bash setup_eval_env_client.sh RoboTwin beat_block_hammer demo_clean-beat_block_hammer-aloha_agilex-joint-0 aloha_agilex joint 0 0 RoboTwin "ckpt_name=demo_clean-beat_block_hammer-aloha_agilex-joint-0,action_type=joint,test_num=100" 18765 localhost 2>&1 | tee ../../../eval_log/eval_run0.log
 
-cd /path/to/act-learning-from-mistakes
-bash scripts/_install.sh
-
-# 7. Start the ACT policy server (terminal 1)
-# Activate the ACT environment and run the current policy-server command.
-conda activate act
-
-# 8. Run the RoboTwin evaluation client (terminal 2)
-# Activate the RoboTwin environment and run the current evaluation-client command.
-conda activate RoboTwin
-cd /path/to/act-learning-from-mistakes
-mkdir -p eval_log
-# Save the evaluation output to eval_log/eval_run0.log.
-
-# 9. Stop the policy server
+# 8. Clean up, then extract results (from the repo root)
 pkill -f setup_policy_server.py
-
-# 10. Extract the evaluation log into CSV
-# Run from the repository root.
+cd ../../..
 python3 extract_results.py eval_log/eval_run0.log "Round 0"
-
-# 11. Update the Markdown results from all round CSV files
 python3 update_manifest.py data_manifest.md
 ```
 
