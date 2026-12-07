@@ -46,72 +46,84 @@ def render_seed_rows(rows, per_row=10):
     return lines
 
 
+def label_for(path: Path):
+    n = round_number(path)
+    return f"Round {n}" if n is not None else path.stem.replace("_", " ").capitalize()
+
+
 def render_results(csv_dir: Path):
     csv_files = sorted(
-        (p for p in csv_dir.glob("*.csv") if round_number(p) is not None),
-        key=round_number,
+        csv_dir.glob("*.csv"),
+        key=lambda p: (round_number(p) is None, round_number(p) or 0, p.name),
     )
     if not csv_files:
         return [
-            "No round CSV files found in `eval_result_csv/` yet.",
+            "No CSV files found in `eval_result_csv/` yet.",
             "",
         ]
 
-    rounds = []
+    items = []
     for path in csv_files:
         rows = load_round(path)
         if not rows:
             continue
         successes = sum(row["success"] for row in rows)
-        rounds.append({
+        items.append({
             "number": round_number(path),
+            "label": label_for(path),
             "path": path,
             "rows": rows,
             "successes": successes,
             "total": len(rows),
         })
 
+    numbered = [i for i in items if i["number"] is not None]
+    extras = [i for i in items if i["number"] is None]
+    pairs = [(a, b, "→") for a, b in zip(numbered, numbered[1:])]
+    if numbered:
+        pairs += [(numbered[-1], x, "vs") for x in extras]
+
     lines = [
         "## Evaluation summary",
         "",
-        "| Round | Episodes | Successes | Success rate | CSV |",
+        "| Run | Episodes | Successes | Success rate | CSV |",
         "|---|---:|---:|---:|---|",
     ]
-    for item in rounds:
+    for item in items:
         rate = item["successes"] / item["total"] * 100
         lines.append(
-            f"| Round {item['number']} | {item['total']} | "
+            f"| {item['label']} | {item['total']} | "
             f"{item['successes']} | {rate:.1f}% | `{item['path'].as_posix()}` |"
         )
 
-    # Compare adjacent rounds by seed, not by episode index. Seeds may be skipped.
-    if len(rounds) >= 2:
-        lines += ["", "## Changes between rounds", ""]
-        for previous, current in zip(rounds, rounds[1:]):
+    # Compare by seed, not by episode index. Seeds may be skipped.
+    if pairs:
+        lines += ["", "## Changes between runs", ""]
+        for previous, current, sep in pairs:
             prev_by_seed = {r["seed"]: r["success"] for r in previous["rows"]}
             curr_by_seed = {r["seed"]: r["success"] for r in current["rows"]}
             common = sorted(prev_by_seed.keys() & curr_by_seed.keys())
             improved = [s for s in common if not prev_by_seed[s] and curr_by_seed[s]]
             regressed = [s for s in common if prev_by_seed[s] and not curr_by_seed[s]]
-            unchanged_success = [s for s in common if prev_by_seed[s] and curr_by_seed[s]]
-            unchanged_fail = [s for s in common if not prev_by_seed[s] and not curr_by_seed[s]]
+            both_ok = [s for s in common if prev_by_seed[s] and curr_by_seed[s]]
+            both_fail = [s for s in common if not prev_by_seed[s] and not curr_by_seed[s]]
 
             lines += [
-                f"### Round {previous['number']} → Round {current['number']}",
+                f"### {previous['label']} {sep} {current['label']}",
                 "",
-                f"- Seeds present in both rounds: {len(common)}",
+                f"- Seeds present in both: {len(common)}",
                 f"- Failure → success: {len(improved)}"
                 + (f" (`{', '.join(map(str, improved))}`)" if improved else ""),
                 f"- Success → failure: {len(regressed)}"
                 + (f" (`{', '.join(map(str, regressed))}`)" if regressed else ""),
-                f"- Success in both: {len(unchanged_success)}",
-                f"- Failure in both: {len(unchanged_fail)}",
+                f"- Success in both: {len(both_ok)}",
+                f"- Failure in both: {len(both_fail)}",
                 "",
             ]
 
-    for item in rounds:
+    for item in items:
         lines += [
-            f"## Round {item['number']} per-episode results",
+            f"## {item['label']} per-episode results",
             "",
             f"- CSV: `{item['path'].as_posix()}`",
             f"- Success: {item['successes']}/{item['total']} "
