@@ -39,15 +39,39 @@ def patched_end(env):
     return _orig_end(env)
 
 
-def expert_phase(env):
-    """Hand control to the scripted expert from the current state."""
+SAVE_ROOT = os.environ.get("TAKEOVER_SAVE")  # e.g. data/demo_takeover/beat_block_hammer/aloha_agilex
+saved_seeds = []
+
+
+def expert_phase(env, seed):
+    """Hand control to the scripted expert; record only its segment if TAKEOVER_SAVE is set."""
     env.need_plan = True
     env.plan_success = True
     env.left_joint_path, env.right_joint_path = [], []
-    env.together_open_gripper(save_freq=None)  # drop the hammer if ACT holds it
-    env.delay(1, save_freq=None)               # let it settle
+    env.together_open_gripper(save_freq=None)  # drop the hammer if ACT holds it (not recorded)
+    env.delay(1, save_freq=None)               # let it settle (not recorded)
+
+    recording = SAVE_ROOT is not None
+    if recording:
+        env.save_data = True
+        env.save_dir = SAVE_ROOT
+        env.ep_num = len(saved_seeds)
+        env.FRAME_IDX = 0
     env.play_once()
-    return bool(env.plan_success), bool(env.check_success())
+    plan_ok, ok = bool(env.plan_success), bool(env.check_success())
+
+    if recording:
+        env.save_data = False
+        try:
+            if plan_ok and ok and env.FRAME_IDX > 0:
+                env.merge_pkl_to_hdf5_video(instructions=[str(env.get_instruction() or "beat block hammer")])
+                saved_seeds.append(seed)
+                with open(os.path.join(SAVE_ROOT, "seed.txt"), "w") as f:
+                    f.write(" ".join(str(s) for s in saved_seeds))
+            env.remove_data_cache()
+        except Exception as e:
+            print("record error:", repr(e)[:120])
+    return plan_ok, ok
 
 
 def patched_notify(model_client, task_name, seed, success):
@@ -91,4 +115,4 @@ if __name__ == "__main__":
     Sapien_TEST()
     parsed_args = E.parse_args()
     assert not E.parse_bool(parsed_args.get("eval_batch", False)), "run without eval_batch"
-    E.main(parsed_args)
+    E.main(parsed_args)s
