@@ -1,94 +1,185 @@
 # Data manifest
 
-## Training info
+How each model in this project was built and evaluated. Commands run from the repo root unless a `cd` is shown.
+
+## Shared settings
 
 | Item | Value |
 |---|---|
 | Base | RoboTwin 2.0 at `ea8b211`, XPolicyLab at `6c6fb8e` |
-| Policy | ACT |
-| Task | beat_block_hammer |
-| Robot config | aloha_agilex |
-| Action type | joint |
-| Data | 50 expert demos (`demo_clean`, downloaded) |
-| Batch size | 6 |
-| Epochs | 6000 (checkpoint every 500) |
-| lr / chunk / kl_weight / hidden_dim | 1e-5 / 50 / 10 / 512 |
-| Seed | 0 |
-| GPU | RTX 4060 (8 GB), about 3.1 s/epoch, 5h13m total |
-| Checkpoint used for eval | `policy_last.ckpt` (final epoch) |
+| Task | beat_block_hammer, robot `aloha_agilex`, action type `joint` |
+| Policy | ACT (chunk 50, kl_weight 10, hidden_dim 512, lr 1e-5) |
+| Training | batch 6, 6000 epochs, checkpoint every 500, seed 0, RTX 4060 (8 GB) |
+| Eval | `policy_last.ckpt`, cuda:0, 100 episodes from seed 100000 (the expert check skips some seeds) |
 
-## Round 0 (baseline)
+Seed ranges, never mix them:
 
-| Item | Value |
+| Range | Use |
 |---|---|
-| Checkpoint | `demo_clean-beat_block_hammer-aloha_agilex-joint-0` |
-| Eval device | cuda:0 |
-| Eval seeds | start at 100000 (some seeds are skipped by the expert check) |
-| Eval episodes | 100 (`test_num=100`) |
-| Eval log | `eval_log/eval_run0.log` |
-| Results folder | `eval_result/beat_block_hammer/ACT/demo_clean/demo_clean-beat_block_hammer-aloha_agilex-joint-0/` |
+| 100000 and up | test set (all evals) |
+| 200000 and up | round 0 rollout, source of round 1 failure seeds |
+| 300000 and up | control demos |
 
-## Reproduce commands
+## Setup (once)
 
 ```bash
-# 1. Clone
 git clone --recurse-submodules -b dev-harry git@github.com:kharryhsu/ACT-learning-from-mistakes.git
 cd ACT-learning-from-mistakes
 
-# 2. RoboTwin environment
+# RoboTwin env (simulator)
 conda create -n RoboTwin -c conda-forge --override-channels python=3.10 -y
 conda activate RoboTwin
 bash scripts/_install.sh
-
-# 3. Assets and data
 huggingface-cli login
 bash scripts/_download_assets.sh
-bash scripts/download_xpolicylab_data.sh beat_block_hammer
 
-# 4. ACT environment
+# ACT env (training and policy server)
 conda create -n act -c conda-forge --override-channels python=3.10 -y
 conda activate act
 cd XPolicyLab/policy/ACT
 bash install.sh
 
-# 5. Convert data and train (batch 6, checkpoint every 500 epochs)
-bash process_data.sh demo_clean beat_block_hammer aloha_agilex joint
+# training script: batch 6, checkpoint every 500 epochs
 cp train.sh train_run.sh
 sed -i 's/--batch_size 16/--batch_size 6/; s/--save_freq 6000/--save_freq 500/' train_run.sh
+```
+
+## Round 0: baseline
+
+50 expert demos, no corrections.
+
+| Item | Value |
+|---|---|
+| Data | 50 expert demos (`demo_clean`, downloaded) |
+| Dataset | `data/demo_clean/beat_block_hammer/aloha_agilex/data` |
+| Checkpoint | `demo_clean-beat_block_hammer-aloha_agilex-joint-0` |
+| Training time | 5h13m (3.1 s/epoch) |
+| Eval log | `eval_log/eval_run0.log` |
+| Result | 12/100 (12.0%) |
+
+```bash
+# data
+conda activate RoboTwin
+bash scripts/download_xpolicylab_data.sh beat_block_hammer
+
+# convert and train
+conda activate act
+cd XPolicyLab/policy/ACT
+bash process_data.sh demo_clean beat_block_hammer aloha_agilex joint
 bash train_run.sh demo_clean beat_block_hammer aloha_agilex joint 0 0
 
-# 6. Eval, terminal 1 (policy server), wait until it says ready
+# eval: terminal 1 (policy server), then terminal 2 (simulator)
+# the scripts activate their own envs
 bash setup_eval_policy_server.sh RoboTwin beat_block_hammer demo_clean-beat_block_hammer-aloha_agilex-joint-0 aloha_agilex joint 0 0 act 18765
-
-# 7. Eval, terminal 2 (simulator, saves the log)
-conda activate RoboTwin
 mkdir -p ../../../eval_log
 bash setup_eval_env_client.sh RoboTwin beat_block_hammer demo_clean-beat_block_hammer-aloha_agilex-joint-0 aloha_agilex joint 0 0 RoboTwin "ckpt_name=demo_clean-beat_block_hammer-aloha_agilex-joint-0,action_type=joint,test_num=100" 18765 localhost 2>&1 | tee ../../../eval_log/eval_run0.log
 
-# 8. Clean up, then extract results (from the repo root)
+# extract results
 pkill -f setup_policy_server.py
 cd ../../..
 python3 intervention/extract_results.py eval_log/eval_run0.log "Round 0"
 python3 intervention/update_manifest.py data_manifest.md
 ```
 
-## Round 1 (corrections)
+## Round 1: expert demos on ACT's failures
+
+Round 0 policy was rolled out on training seeds (200000 and up): 10/50 succeeded, 40 failed. The expert collected demos on those failed seeds and solved 34 (it could not solve 200004, 200017, 200021, 200031, 200052, 200054). The expert is not fully deterministic, so a rerun can keep different seeds.
 
 | Item | Value |
 |---|---|
-| Training data | 84 demos: 50 original (`demo_clean`) + 34 expert demos on round 0 failure seeds (`demo_failures`) |
-| Failure seed source | TODO
-| Merged dataset | `round1` (`processed_data/round1/beat_block_hammer/aloha_agilex-joint`, 84 episodes) |
+| Data | 84 demos: 50 original + 34 expert demos on failed seeds (`demo_failures`) |
+| Dataset | `data/round1/beat_block_hammer/aloha_agilex/data` |
 | Checkpoint | `round1-beat_block_hammer-aloha_agilex-joint-0` |
-| Training settings | same as round 0 (batch 6, 6000 epochs, lr 1e-5, seed 0) |
-| Training time | 8h33m, 5.13 s/epoch |
-| Eval | same as round 0 (cuda:0, `test_num=100`, seeds from 100000) |
+| Training time | 8h33m (5.13 s/epoch) |
 | Eval log | `eval_log/eval_run1.log` |
-| Control | `control1` (84 demos: 50 original + 34 normal expert demos on other seeds), training pending |
+| Result | 80/100 (80.0%) |
 
 ```bash
-TODO
+# 1. roll out the round 0 policy on training seeds (seed 1 = seeds from 200000, 50 episodes)
+cd XPolicyLab/policy/ACT
+bash setup_eval_policy_server.sh RoboTwin beat_block_hammer demo_clean-beat_block_hammer-aloha_agilex-joint-0 aloha_agilex joint 1 0 act 18765
+bash setup_eval_env_client.sh RoboTwin beat_block_hammer demo_clean-beat_block_hammer-aloha_agilex-joint-0 aloha_agilex joint 1 0 RoboTwin "ckpt_name=demo_clean-beat_block_hammer-aloha_agilex-joint-0,action_type=joint,test_num=50" 18765 localhost 2>&1 | tee ../../../eval_log/rollout_seed1.log
+pkill -f setup_policy_server.py
+cd ../../..
+
+# 2. list the failed seeds
+python3 intervention/extract_results.py eval_log/rollout_seed1.log "rollout on train seeds" --csv-dir eval_result_csv_rollouts
+awk -F, 'NR>1 && $2=="False" {print $3}' eval_result_csv_rollouts/rollout_on_train_seeds.csv > eval_result_csv_rollouts/failed_seeds.txt
+
+# 3. collect expert demos on those seeds (RoboTwin env)
+conda activate RoboTwin
+rm -rf data/demo_failures
+cp env_cfg/task_config/demo_clean.yml env_cfg/task_config/demo_failures.yml
+env SEED_FILE=eval_result_csv_rollouts/failed_seeds.txt CUDA_VISIBLE_DEVICES=0 python intervention/collect_on_seeds.py beat_block_hammer demo_failures
+rm -rf data/demo_failures/beat_block_hammer/*/.cache
+
+# 4. merge with the 50 originals (skips repeated seeds)
+python intervention/merge_demos.py demo_failures round1
+
+# 5. convert and train
+conda activate act
+cd XPolicyLab/policy/ACT
+bash process_data.sh round1 beat_block_hammer aloha_agilex joint
+bash train_run.sh round1 beat_block_hammer aloha_agilex joint 0 0
+
+# 6. eval: terminal 1 (policy server), then terminal 2 (simulator)
+bash setup_eval_policy_server.sh RoboTwin beat_block_hammer round1-beat_block_hammer-aloha_agilex-joint-0 aloha_agilex joint 0 0 act 18765
+bash setup_eval_env_client.sh RoboTwin beat_block_hammer round1-beat_block_hammer-aloha_agilex-joint-0 aloha_agilex joint 0 0 RoboTwin "ckpt_name=round1-beat_block_hammer-aloha_agilex-joint-0,action_type=joint,test_num=100" 18765 localhost 2>&1 | tee ../../../eval_log/eval_run1.log
+
+# 7. extract results
+pkill -f setup_policy_server.py
+cd ../../..
+python3 intervention/extract_results.py eval_log/eval_run1.log "Round 1"
+python3 intervention/update_manifest.py data_manifest.md
 ```
+
+## Control 1: same amount of data, not targeted
+
+Same size as round 1, but the extra demos come from seeds chosen without looking at ACT's results. This is the comparison that shows whether targeting the failures matters.
+
+| Item | Value |
+|---|---|
+| Data | 84 demos: 50 original + 34 expert demos on seeds 300000 to 300043 (`demo_control`, first 34 of 48 collected) |
+| Dataset | `data/control1/beat_block_hammer/aloha_agilex/data` |
+| Checkpoint | `control1-beat_block_hammer-aloha_agilex-joint-0` |
+| Training time | 8h30m (5.11 s/epoch) |
+| Eval log | `eval_log/eval_control1.log` |
+| Result | 16/100 (16.0%) |
+
+```bash
+# 1. collect expert demos on seeds that do not depend on ACT (RoboTwin env)
+conda activate RoboTwin
+rm -rf data/demo_control
+cp env_cfg/task_config/demo_clean.yml env_cfg/task_config/demo_control.yml
+seq 300000 300059 > eval_result_csv_rollouts/control_seeds.txt
+env SEED_FILE=eval_result_csv_rollouts/control_seeds.txt CUDA_VISIBLE_DEVICES=0 python intervention/collect_on_seeds.py beat_block_hammer demo_control
+rm -rf data/demo_control/beat_block_hammer/*/.cache
+
+# 2. merge with the 50 originals, same count as round 1 (34)
+python intervention/merge_demos.py demo_control control1 34
+
+# 3. convert and train
+conda activate act
+cd XPolicyLab/policy/ACT
+bash process_data.sh control1 beat_block_hammer aloha_agilex joint
+bash train_run.sh control1 beat_block_hammer aloha_agilex joint 0 0
+
+# 4. eval: terminal 1 (policy server), then terminal 2 (simulator)
+bash setup_eval_policy_server.sh RoboTwin beat_block_hammer control1-beat_block_hammer-aloha_agilex-joint-0 aloha_agilex joint 0 0 act 18765
+bash setup_eval_env_client.sh RoboTwin beat_block_hammer control1-beat_block_hammer-aloha_agilex-joint-0 aloha_agilex joint 0 0 RoboTwin "ckpt_name=control1-beat_block_hammer-aloha_agilex-joint-0,action_type=joint,test_num=100" 18765 localhost 2>&1 | tee ../../../eval_log/eval_control1.log
+
+# 5. extract results (label without a digit, so it is not counted as a round)
+pkill -f setup_policy_server.py
+cd ../../..
+python3 intervention/extract_results.py eval_log/eval_control1.log "control"
+```
+
+## Notes
+
+- Compare round 1 with control 1, not with round 0. Both have more data and more training updates than round 0, so only the control isolates the effect of picking the seeds.
+- 100 episodes gives about plus or minus 6 to 8 points of noise, so small differences mean little.
+- Kill leftover servers (`pkill -f setup_policy_server.py`) before every eval. A stale one holds GPU memory and the simulator then fails with `cannot create buffer`.
+- Each new round needs seeds that do not overlap the ranges above.
 
 ## Evaluation results
 
@@ -99,20 +190,29 @@ Do not edit this section manually. Run `update_manifest.py` after extracting a n
 
 ## Evaluation summary
 
-| Round | Episodes | Successes | Success rate | CSV |
+| Run | Episodes | Successes | Success rate | CSV |
 |---|---:|---:|---:|---|
 | Round 0 | 100 | 12 | 12.0% | `eval_result_csv/round_0.csv` |
 | Round 1 | 100 | 80 | 80.0% | `eval_result_csv/round_1.csv` |
+| Control | 100 | 16 | 16.0% | `eval_result_csv/control.csv` |
 
-## Changes between rounds
+## Changes between runs
 
 ### Round 0 → Round 1
 
-- Seeds present in both rounds: 88
+- Seeds present in both: 88
 - Failure → success: 62 (`100003, 100007, 100009, 100010, 100012, 100013, 100014, 100015, 100017, 100023, 100026, 100027, 100034, 100036, 100037, 100040, 100041, 100044, 100047, 100048, 100049, 100051, 100052, 100053, 100054, 100055, 100057, 100059, 100065, 100067, 100068, 100069, 100070, 100071, 100074, 100075, 100077, 100079, 100080, 100086, 100087, 100090, 100092, 100093, 100095, 100097, 100102, 100104, 100105, 100107, 100111, 100112, 100113, 100114, 100115, 100116, 100121, 100122, 100125, 100127, 100128, 100129`)
 - Success → failure: 2 (`100000, 100073`)
 - Success in both: 10
 - Failure in both: 14
+
+### Round 1 vs Control
+
+- Seeds present in both: 93
+- Failure → success: 3 (`100022, 100029, 100032`)
+- Success → failure: 67 (`100003, 100006, 100007, 100009, 100010, 100013, 100014, 100015, 100017, 100020, 100023, 100026, 100030, 100037, 100040, 100041, 100044, 100046, 100047, 100048, 100049, 100052, 100053, 100054, 100057, 100059, 100060, 100064, 100065, 100067, 100068, 100069, 100070, 100071, 100074, 100075, 100077, 100079, 100080, 100081, 100084, 100085, 100086, 100090, 100092, 100093, 100095, 100097, 100098, 100102, 100104, 100105, 100107, 100111, 100112, 100113, 100114, 100115, 100116, 100121, 100122, 100124, 100125, 100126, 100127, 100128, 100129`)
+- Success in both: 10
+- Failure in both: 13
 
 ## Round 0 per-episode results
 
@@ -149,5 +249,23 @@ ep 60-69: **100080** **100081** 100082 **100084** **100085** **100086** **100087
 ep 70-79: **100093** **100095** 100096 **100097** **100098** 100101 **100102** 100103 **100104** **100105**  
 ep 80-89: **100107** 100110 **100111** **100112** **100113** **100114** **100115** **100116** 100117 **100119**  
 ep 90-99: **100121** **100122** **100124** **100125** **100126** **100127** **100128** **100129** **100130** 100131  
+
+## Control per-episode results
+
+- CSV: `eval_result_csv/control.csv`
+- Success: 16/100 (16.0%)
+
+Seeds in run order, 10 per row. **Bold = success.**
+
+ep  0-9 : 100000 100003 100006 100007 **100008** 100009 100010 100011 **100012** 100013  
+ep 10-19: 100014 100015 100016 100017 100020 **100022** 100023 100026 **100027** 100028  
+ep 20-29: **100029** 100030 **100032** **100034** 100035 100037 100038 100039 100040 100041  
+ep 30-39: 100042 100044 100046 100047 100048 100049 **100051** 100052 100053 100054  
+ep 40-49: **100056** 100057 100059 100060 **100061** **100063** 100064 100065 100066 100067  
+ep 50-59: 100068 100069 100070 100071 100073 100074 100075 100077 100079 100080  
+ep 60-69: 100081 100082 100084 100085 100086 **100087** 100089 100090 100092 100093  
+ep 70-79: 100095 100096 100097 100098 100100 100101 100102 100103 100104 100105  
+ep 80-89: 100107 **100109** 100110 100111 100112 100113 100114 100115 100116 **100118**  
+ep 90-99: **100119** 100121 100122 100124 100125 100126 100127 100128 100129 **100130**  
 
 <!-- AUTO-GENERATED RESULTS END -->
