@@ -19,6 +19,8 @@ Seed ranges, never mix them:
 | 100000 and up | test set (all evals) |
 | 200000 and up | round 0 rollout, source of round 1 failure seeds |
 | 300000 and up | control demos |
+| 400000 and up | round 1 policy rollout, source of round 2 failure seeds |
+| 500000 and up | reserved for a control 2, not used |
 
 ## Setup (once)
 
@@ -168,10 +170,62 @@ bash train_run.sh control1 beat_block_hammer aloha_agilex joint 0 0
 bash setup_eval_policy_server.sh RoboTwin beat_block_hammer control1-beat_block_hammer-aloha_agilex-joint-0 aloha_agilex joint 0 0 act 18765
 bash setup_eval_env_client.sh RoboTwin beat_block_hammer control1-beat_block_hammer-aloha_agilex-joint-0 aloha_agilex joint 0 0 RoboTwin "ckpt_name=control1-beat_block_hammer-aloha_agilex-joint-0,action_type=joint,test_num=100" 18765 localhost 2>&1 | tee ../../../eval_log/eval_control1.log
 
-# 5. extract results (label without a digit, so it is not counted as a round)
+# 5. extract results
 pkill -f setup_policy_server.py
 cd ../../..
-python3 intervention/extract_results.py eval_log/eval_control1.log "control"
+python3 intervention/extract_results.py eval_log/eval_control1.log "Control 1"
+```
+
+## Round 2: more expert demos on round 1's failures
+
+Round 1 policy was rolled out on fresh training seeds (400000 and up, 100 episodes): 26 failed. The expert solved 22 of them. Round 2 is trained from scratch on round 1's 84 demos plus those 22.
+
+| Item | Value |
+|---|---|
+| Data | 106 demos: 84 round 1 demos + 22 expert demos on round 1's failed seeds (`demo_failures2`) |
+| Dataset | `data/round2/beat_block_hammer/aloha_agilex/data` |
+| Checkpoint | `round2-beat_block_hammer-aloha_agilex-joint-0` |
+| Training time | 10h36m (6.37 s/epoch) |
+| Eval log | `eval_log/eval_run2.log` |
+| Result | 96/100 (96.0%) |
+
+```bash
+# 1. roll out the round 1 policy on fresh seeds (seed 3 = seeds from 400000, 100 episodes)
+cd XPolicyLab/policy/ACT
+bash setup_eval_policy_server.sh RoboTwin beat_block_hammer round1-beat_block_hammer-aloha_agilex-joint-0 aloha_agilex joint 3 0 act 18765
+bash setup_eval_env_client.sh RoboTwin beat_block_hammer round1-beat_block_hammer-aloha_agilex-joint-0 aloha_agilex joint 3 0 RoboTwin "ckpt_name=round1-beat_block_hammer-aloha_agilex-joint-0,action_type=joint,test_num=100" 18765 localhost 2>&1 | tee ../../../eval_log/rollout_seed3.log
+pkill -f setup_policy_server.py
+cd ../../..
+
+# 2. list the failed seeds
+python3 intervention/extract_results.py eval_log/rollout_seed3.log "rollout round one policy" --csv-dir eval_result_csv_rollouts
+awk -F, 'NR>1 && $2=="False" {print $3}' eval_result_csv_rollouts/rollout_round_one_policy.csv > eval_result_csv_rollouts/failed_seeds_r2.txt
+
+# 3. collect expert demos on those seeds (RoboTwin env)
+conda activate RoboTwin
+rm -rf data/demo_failures2
+cp env_cfg/task_config/demo_clean.yml env_cfg/task_config/demo_failures2.yml
+env SEED_FILE=eval_result_csv_rollouts/failed_seeds_r2.txt CUDA_VISIBLE_DEVICES=0 python intervention/collect_on_seeds.py beat_block_hammer demo_failures2
+rm -rf data/demo_failures2/beat_block_hammer/*/.cache
+
+# 4. merge with the 84 round 1 demos
+python intervention/merge_demos.py demo_failures2 round2 --base round1
+
+# 5. convert and train
+conda activate act
+cd XPolicyLab/policy/ACT
+bash process_data.sh round2 beat_block_hammer aloha_agilex joint
+bash train_run.sh round2 beat_block_hammer aloha_agilex joint 0 0
+
+# 6. eval: terminal 1 (policy server), then terminal 2 (simulator)
+bash setup_eval_policy_server.sh RoboTwin beat_block_hammer round2-beat_block_hammer-aloha_agilex-joint-0 aloha_agilex joint 0 0 act 18765
+bash setup_eval_env_client.sh RoboTwin beat_block_hammer round2-beat_block_hammer-aloha_agilex-joint-0 aloha_agilex joint 0 0 RoboTwin "ckpt_name=round2-beat_block_hammer-aloha_agilex-joint-0,action_type=joint,test_num=100" 18765 localhost 2>&1 | tee ../../../eval_log/eval_run2.log
+
+# 7. extract results
+pkill -f setup_policy_server.py
+cd ../../..
+python3 intervention/extract_results.py eval_log/eval_run2.log "Round 2"
+python3 intervention/update_manifest.py data_manifest.md
 ```
 
 ## Notes
@@ -194,7 +248,8 @@ Do not edit this section manually. Run `update_manifest.py` after extracting a n
 |---|---:|---:|---:|---|
 | Round 0 | 100 | 12 | 12.0% | `eval_result_csv/round_0.csv` |
 | Round 1 | 100 | 80 | 80.0% | `eval_result_csv/round_1.csv` |
-| Control | 100 | 16 | 16.0% | `eval_result_csv/control.csv` |
+| Round 2 | 100 | 96 | 96.0% | `eval_result_csv/round_2.csv` |
+| Control 1 | 100 | 16 | 16.0% | `eval_result_csv/control_1.csv` |
 
 ## Changes between runs
 
@@ -206,7 +261,15 @@ Do not edit this section manually. Run `update_manifest.py` after extracting a n
 - Success in both: 10
 - Failure in both: 14
 
-### Round 1 vs Control
+### Round 1 → Round 2
+
+- Seeds present in both: 86
+- Failure → success: 12 (`100000, 100022, 100029, 100039, 100066, 100072, 100073, 100089, 100096, 100101, 100110, 100117`)
+- Success → failure: 0
+- Success in both: 73
+- Failure in both: 1
+
+### Round 1 vs Control 1
 
 - Seeds present in both: 93
 - Failure → success: 3 (`100022, 100029, 100032`)
@@ -250,9 +313,27 @@ ep 70-79: **100093** **100095** 100096 **100097** **100098** 100101 **100102** 1
 ep 80-89: **100107** 100110 **100111** **100112** **100113** **100114** **100115** **100116** 100117 **100119**  
 ep 90-99: **100121** **100122** **100124** **100125** **100126** **100127** **100128** **100129** **100130** 100131  
 
-## Control per-episode results
+## Round 2 per-episode results
 
-- CSV: `eval_result_csv/control.csv`
+- CSV: `eval_result_csv/round_2.csv`
+- Success: 96/100 (96.0%)
+
+Seeds in run order, 10 per row. **Bold = success.**
+
+ep  0-9 : **100000** **100003** **100004** **100006** **100007** **100008** **100009** **100010** **100011** **100012**  
+ep 10-19: **100013** **100014** **100015** **100020** **100021** **100022** **100023** **100027** **100029** **100030**  
+ep 20-29: **100034** **100036** **100037** **100039** **100040** **100041** **100046** **100047** **100048** **100049**  
+ep 30-39: **100051** **100052** **100053** **100054** **100055** **100056** **100057** **100059** **100060** **100061**  
+ep 40-49: **100063** **100064** **100066** **100067** **100068** **100069** **100070** **100071** **100072** **100073**  
+ep 50-59: **100074** **100075** **100077** **100079** **100080** **100084** **100085** **100086** **100087** **100089**  
+ep 60-69: **100092** **100093** **100095** **100096** **100097** **100098** **100100** **100101** **100102** **100104**  
+ep 70-79: **100105** **100107** 100108 **100110** **100111** **100112** **100113** **100114** **100115** **100116**  
+ep 80-89: **100117** **100118** **100119** **100120** **100121** **100122** **100124** **100125** **100126** **100127**  
+ep 90-99: **100129** **100130** 100131 100132 **100133** **100134** 100136 **100137** **100139** **100140**  
+
+## Control 1 per-episode results
+
+- CSV: `eval_result_csv/control_1.csv`
 - Success: 16/100 (16.0%)
 
 Seeds in run order, 10 per row. **Bold = success.**
