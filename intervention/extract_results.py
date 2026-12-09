@@ -57,9 +57,9 @@ def main():
         )
 
     # Keep filenames stable and easy to consume from update_manifest.py.
-    round_match = re.search(r"(\d+)", args.label)
-    if round_match:
-        filename = f"round_{round_match.group(1)}.csv"
+    label_match = re.fullmatch(r"\s*(round|control)\s*[_-]?\s*(\d+)\s*", args.label, re.I)
+    if label_match:
+        filename = f"{label_match.group(1).lower()}_{label_match.group(2)}.csv"
     else:
         safe_label = re.sub(r"[^a-zA-Z0-9_-]+", "_", args.label.strip()).strip("_")
         filename = f"{safe_label.lower() or 'results'}.csv"

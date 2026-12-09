@@ -51,6 +51,11 @@ def label_for(path: Path):
     return f"Round {n}" if n is not None else path.stem.replace("_", " ").capitalize()
 
 
+def control_of(path: Path):
+    match = re.search(r"control_(\d+)", path.stem, re.I)
+    return int(match.group(1)) if match else None
+
+
 def render_results(csv_dir: Path):
     csv_files = sorted(
         csv_dir.glob("*.csv"),
@@ -75,13 +80,28 @@ def render_results(csv_dir: Path):
             "rows": rows,
             "successes": successes,
             "total": len(rows),
+            "control_of": control_of(path),
         })
 
     numbered = [i for i in items if i["number"] is not None]
     extras = [i for i in items if i["number"] is None]
+
+    # order: each control sits right after the round it matches
+    ordered = []
+    for n in numbered:
+        ordered.append(n)
+        ordered += [x for x in extras if x["control_of"] == n["number"]]
+    matched = {n["number"] for n in numbered}
+    ordered += [x for x in extras if x["control_of"] not in matched]
+
+    # pairs: consecutive rounds, plus each control against its matching round
     pairs = [(a, b, "→") for a, b in zip(numbered, numbered[1:])]
-    if numbered:
-        pairs += [(numbered[-1], x, "vs") for x in extras]
+    for x in extras:
+        target = next((n for n in numbered if n["number"] == x["control_of"]), None)
+        if target is None and numbered:
+            target = numbered[-1]
+        if target is not None:
+            pairs.append((target, x, "vs"))
 
     lines = [
         "## Evaluation summary",
