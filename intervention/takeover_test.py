@@ -21,7 +21,7 @@ import random
 
 from scripts import eval_policy_xpolicylab as E
 
-T_MIN, T_MAX = 300, 300
+T_MIN, T_MAX = 200, 300
 OUT_CSV = "eval_result_csv_rollouts/takeover_test.csv"
 
 state = {"env": None, "t": None}
@@ -43,6 +43,12 @@ def patched_end(env):
 
 SAVE_ROOT = os.environ.get("TAKEOVER_SAVE")  # e.g. data/demo_takeover/beat_block_hammer/aloha_agilex
 saved_seeds = []
+
+if SAVE_ROOT:
+    os.makedirs(SAVE_ROOT, exist_ok=True)
+    seed_file = os.path.join(SAVE_ROOT, "seed.txt")
+    if os.path.exists(seed_file):
+        saved_seeds = [int(s) for s in open(seed_file).read().split()]
 
 
 def guard_grasp(env):
@@ -90,16 +96,19 @@ def expert_phase(env, seed):
     print("AFTER hammer", env.hammer.get_pose().p.round(3), "plan_ok", plan_ok, "ok", ok)
 
     if recording:
-        env.save_data = False
         try:
             if plan_ok and ok and env.FRAME_IDX > 0:
                 env.merge_pkl_to_hdf5_video(instructions=[str(env.get_instruction() or "beat block hammer")])
                 saved_seeds.append(seed)
                 with open(os.path.join(SAVE_ROOT, "seed.txt"), "w") as f:
                     f.write(" ".join(str(s) for s in saved_seeds))
-            env.remove_data_cache()
+                print("SAVED demo for seed", seed, "as episode", env.ep_num)
+            if env.FRAME_IDX > 0:
+                env.remove_data_cache()
         except Exception as e:
             print("record error:", repr(e)[:120])
+        finally:
+            env.save_data = False
     return plan_ok, ok, disp
 
 

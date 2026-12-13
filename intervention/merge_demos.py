@@ -6,6 +6,7 @@ ap.add_argument("new", help="folder under data/ with the new demos")
 ap.add_argument("out", help="folder under data/ to create")
 ap.add_argument("n", nargs="?", type=int, default=None, help="max new demos to use")
 ap.add_argument("--base", default="demo_clean", help="folder under data/ to start from")
+ap.add_argument("--keep-dups", action="store_true", help="keep several demos for the same seed")
 a = ap.parse_args()
 
 task = "beat_block_hammer/aloha_agilex"
@@ -18,7 +19,7 @@ out.mkdir(parents=True, exist_ok=False)
 seeds = [int(s) for s in (new_root / "seed.txt").read_text().split()]
 seen, keep = set(), []
 for i, s in enumerate(seeds):
-    if s not in seen:
+    if a.keep_dups or s not in seen:
         seen.add(s)
         keep.append(i)
 if a.n is not None:
