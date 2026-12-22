@@ -56,3 +56,10 @@ each trained model and its eval.
     moves match `play_once`, so we keep the 50 downloaded
     `demo_clean` demos (`L_demo = 77.1`, min `74`, max `86`,
     frame budget `F = 20 * L_demo = 1542`).
+- **Step 3 base model** (trained on meow3 GPU 1, `act-rocm`):
+  - Checkpoint id:
+    `demo_clean-click_bell-aloha_agilex-joint-0`
+  - Command: `CUDA_VISIBLE_DEVICES=1 python
+    intervention/train_act.py demo_clean click_bell
+    aloha_agilex joint --steps 18750`
+  - Synced `policy_last.ckpt` + `dataset_stats.pkl` to meow1.
