@@ -29,4 +29,30 @@ commands, machine, git commit and outcome, as it happens: screening, the expert 
 sets A and T, $\theta$, $K$ and $L_{\text{ACT}}$, the computed budget levels (`#budget-levels`), each collection, and
 each trained model and its eval.
 
-No task is chosen yet.
+## click_bell
+
+- **Owner / machine:** harry, meow1 (training on meow3)
+- **Git commit:** `234c709` (`dev-harry`)
+- **Step 1 screening** (seeds `200000-200049`, `demo_clean`,
+  pilot ACT 18750 steps on 50 downloaded demos):
+  - Command: `bash scripts/eval_policy.sh multitask
+    --config /tmp/screen_click_bell.yml --policy-name ACT
+    --ckpt-name demo_clean-click_bell-aloha_agilex-joint-0
+    --env-cfg-type arx_x5 --policy-conda-env act
+    --eval-env-conda-env RoboTwin --action-type joint
+    --task-config demo_clean --seed 1 --test-num 50`
+  - Outcome: **35/50 = 70.0%** (50/50 expert check pass,
+    2404 s on meow1 GPU 5).
+- **Step 2 stage-aware expert**
+  (`intervention/experts/click_bell.py`):
+  - Mid-episode takeover test (seeds `200000-200029`,
+    random `t` in `[25, 120]`, meow1 GPU 4):
+    30 episodes (`12` ACT success before `t`, `18` handovers,
+    handover `xy` offset `1.0-5.1 cm`, `dz` `8.2-11.9 cm`):
+    **plan_ok 18/18, recovery 18/18 (100%)**,
+    including **6/6** for late handovers (`t >= 60`).
+  - Base-demo check (seeds `0-9` from initial state, meow1
+    GPU 3): **10/10** (`plan_ok=True, success=True`). Step-0
+    moves match `play_once`, so we keep the 50 downloaded
+    `demo_clean` demos (`L_demo = 77.1`, min `74`, max `86`,
+    frame budget `F = 20 * L_demo = 1542`).
