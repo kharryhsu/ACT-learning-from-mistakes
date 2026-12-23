@@ -29,4 +29,66 @@ commands, machine, git commit and outcome, as it happens: screening, the expert 
 sets A and T, $\theta$, $K$ and $L_{\text{ACT}}$, the computed budget levels (`#budget-levels`), each collection, and
 each trained model and its eval.
 
-No task is chosen yet.
+## click_bell
+
+- **Owner / machine:** harry, meow1 (training on meow3)
+- **Git commit:** `234c709` (`dev-harry`)
+- **Step 1 screening** (seeds `200000-200049`, `demo_clean`,
+  pilot ACT 18750 steps on 50 downloaded demos):
+  - Command: `bash scripts/eval_policy.sh multitask
+    --config /tmp/screen_click_bell.yml --policy-name ACT
+    --ckpt-name demo_clean-click_bell-aloha_agilex-joint-0
+    --env-cfg-type arx_x5 --policy-conda-env act
+    --eval-env-conda-env RoboTwin --action-type joint
+    --task-config demo_clean --seed 1 --test-num 50`
+  - Outcome: **35/50 = 70.0%** (50/50 expert check pass,
+    2404 s on meow1 GPU 5).
+- **Step 2 stage-aware expert**
+  (`intervention/experts/click_bell.py`):
+  - Mid-episode takeover test (seeds `200000-200029`,
+    random `t` in `[25, 120]`, meow1 GPU 4):
+    30 episodes (`12` ACT success before `t`, `18` handovers,
+    handover `xy` offset `1.0-5.1 cm`, `dz` `8.2-11.9 cm`):
+    **plan_ok 18/18, recovery 18/18 (100%)**,
+    including **6/6** for late handovers (`t >= 60`).
+  - Base-demo check (seeds `0-9` from initial state, meow1
+    GPU 3): **10/10** (`plan_ok=True, success=True`). Step-0
+    moves match `play_once`, so we keep the 50 downloaded
+    `demo_clean` demos (`L_demo = 77.1`, min `74`, max `86`,
+    frame budget `F = 20 * L_demo = 1542`).
+- **Step 3 base model** (trained on meow3 GPU 1, `act-rocm`):
+  - Checkpoint id: `demo_clean-click_bell-aloha_agilex-joint-0`
+  - Synced `policy_last.ckpt` + `dataset_stats.pkl` to meow1.
+
+  ```bash
+  # Data prep (meow3, act-rocm)
+  cd XPolicyLab/policy/ACT
+  bash process_data.sh demo_clean click_bell aloha_agilex joint
+
+  # Train (meow3, act-rocm)
+  cd /tmp2/b13902061/wt/harry
+  CUDA_VISIBLE_DEVICES=1 python intervention/train_act.py demo_clean click_bell aloha_agilex joint --steps 18750
+  ```
+
+- **Step 4 frozen seed lists and sets A/T**
+  (commit `dbaa763`, `demo_clean-click_bell-aloha_agilex-joint-0`):
+  - Test list (meow1 GPU 5): **200/201** kept -> `intervention/seed_lists/click_bell_test.txt`.
+  - Collection list (meow1 GPU 0): **400/400** kept -> `intervention/seed_lists/click_bell_collection.txt`.
+  - Set A (meow1 GPU 5, seeds `300000+`): **81/100** succeeded, `0` skipped; synced `runs/click_bell/A` to meow3.
+  - Set T (meow1 GPU 0, seeds `400000+`): **69/100** succeeded, `0` skipped, `L_ACT = 52.0`; synced `runs/click_bell/T` to meow3.
+
+  ```bash
+  CKPT=demo_clean-click_bell-aloha_agilex-joint-0
+
+  # Frozen seed lists (meow1, RoboTwin env)
+  CUDA_VISIBLE_DEVICES=5 python intervention/build_seed_lists.py click_bell test
+  CUDA_VISIBLE_DEVICES=0 python intervention/build_seed_lists.py click_bell collection
+
+  # Set A: server (meow1 GPU 5, act env), then client (RoboTwin env)
+  CUDA_VISIBLE_DEVICES=5 python intervention/policy_server.py RoboTwin click_bell $CKPT arx_x5 joint 2 18091
+  CUDA_VISIBLE_DEVICES=5 python intervention/run_rollouts.py click_bell A $CKPT --port 18091 --rollouts 100
+
+  # Set T: server (meow1 GPU 0, act env), then client (RoboTwin env)
+  CUDA_VISIBLE_DEVICES=0 python intervention/policy_server.py RoboTwin click_bell $CKPT arx_x5 joint 3 18092
+  CUDA_VISIBLE_DEVICES=0 python intervention/run_rollouts.py click_bell T $CKPT --port 18092 --rollouts 100
+  ```
