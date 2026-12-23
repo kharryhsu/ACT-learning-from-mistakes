@@ -3,8 +3,10 @@
 
 From the repo root in the act env, with upstream's server-script arguments minus GPU id and env:
     CUDA_VISIBLE_DEVICES=0 python intervention/policy_server.py <bench_name> <task_name> \\
-        <ckpt_name> <env_cfg_type> <action_type> <seed> <port> [host]
+        <ckpt_name> <env_cfg_type> <action_type> <seed> <port> [host] \\
+        [--risk_model runs/<task>/risk_model/model.pt]
 ckpt_name is a folder under XPolicyLab/policy/ACT/checkpoints/ or an absolute path.
+Without --risk_model (collection with the risk gate needs it), p is None.
 """
 import argparse
 import os
@@ -13,6 +15,8 @@ from pathlib import Path
 
 import torch
 import yaml
+
+import risk_model
 
 XPL_ROOT = Path(__file__).resolve().parents[1] / "XPolicyLab"
 sys.path[:0] = [str(XPL_ROOT.parent), str(XPL_ROOT)]
@@ -38,6 +42,8 @@ class ScoredModel(Model):
     def __init__(self, model_cfg: dict):
         super().__init__(model_cfg)
         self.features = None
+        path = model_cfg.get("risk_model")
+        self.risk = risk_model.load(path, model_cfg["ckpt_name"]) if path else None
         self.model.policy.model.action_head.register_forward_hook(self._keep_features)
 
     def _keep_features(self, module, inputs, output) -> None:
@@ -53,9 +59,9 @@ class ScoredModel(Model):
             raise RuntimeError("step_info needs temporal_agg: the score reads the ensembling buffer")
         if act.t == 0:
             raise RuntimeError("step_info called before get_action")
-        # ponytail: p stays None until the risk model exists
-        return {"s": disagreement(act.all_time_actions[:, act.t - 1]), "p": None,
-                "features": self.features}
+        s = disagreement(act.all_time_actions[:, act.t - 1])
+        p = self.risk.prob(self.features, s, act.t - 1) if self.risk else None
+        return {"s": s, "p": p, "features": self.features}
 
 
 def main() -> None:
@@ -65,6 +71,7 @@ def main() -> None:
     parser.add_argument("seed", type=int)
     parser.add_argument("port", type=int)
     parser.add_argument("host", nargs="?", default="localhost")
+    parser.add_argument("--risk_model")
     args = vars(parser.parse_args())
 
     cfg = yaml.safe_load((XPL_ROOT / "policy" / "ACT" / "deploy.yml").read_text())

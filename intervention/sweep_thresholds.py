@@ -3,7 +3,8 @@
 
 From the repo root (numpy only, no GPU):
     python intervention/sweep_thresholds.py <task> --l_demo <mean base demo length>
-A gate whose score is not in T's logs is left out.
+The disagreement score is in T's logs; the risk gate's p comes from risk_model.py's T_p.npz, and
+without that file the risk gate is left out.
 
 Writes runs/<task>/sweep/: sweep.json (theta, K, TPR, FPR and trigger steps per gate, L_ACT,
 estimates) and curves.csv (per gate, the fraction of failures and successes fired on by each step).
@@ -16,6 +17,7 @@ import json
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Iterable
 
 import numpy as np
 
@@ -35,8 +37,8 @@ class Rollout:
     scores: dict[str, np.ndarray]
 
 
-def load_rollouts(run_dir: Path) -> list[Rollout]:
-    """The run's rollouts; one that crashed is dropped, since its outcome is not ACT's."""
+def load_rollouts(run_dir: Path, keys: Iterable[str] = tuple(SCORE_KEYS.values())) -> list[Rollout]:
+    """The run's rollouts with these per-step fields, where logged; one that crashed is dropped, since its outcome is not ACT's."""
     rollouts = []
     for line in (run_dir / "rollouts.jsonl").read_text().splitlines():
         row = json.loads(line)
@@ -44,9 +46,21 @@ def load_rollouts(run_dir: Path) -> list[Rollout]:
             print(f"seed {row['seed']} crashed: left out", file=sys.stderr)
             continue
         with np.load(run_dir / "steps" / f"{row['seed']}.npz") as steps:
-            scores = {k: steps[k] for k in SCORE_KEYS.values() if k in steps}
+            scores = {k: steps[k] for k in keys if k in steps}
         rollouts.append(Rollout(row["seed"], row["outcome"] != "success", row["steps_act"], scores))
     return rollouts
+
+
+def add_risk(rollouts: list[Rollout], path: Path) -> None:
+    """Give each rollout its p, if the risk model has scored T."""
+    if not path.exists():
+        return
+    with np.load(path) as p:
+        missing = [r.seed for r in rollouts if str(r.seed) not in p]
+        if missing:
+            sys.exit(f"{path} lacks seeds {missing}: rerun risk_model.py")
+        for r in rollouts:
+            r.scores["p"] = p[str(r.seed)]
 
 
 def best_threshold(rollouts: list[Rollout], key: str, max_K: int = MAX_K) -> dict:
@@ -160,6 +174,7 @@ def main() -> None:
 
     run_dir = REPO_ROOT / "runs" / args.task
     rollouts = load_rollouts(run_dir / "T")
+    add_risk(rollouts, run_dir / "risk_model" / "T_p.npz")
     result, curves = sweep(rollouts, args.l_demo)
     out = run_dir / "sweep"
     out.mkdir(exist_ok=True)

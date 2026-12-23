@@ -33,28 +33,14 @@ from the initial state (expert check, frozen lists, more demos). The hook stops 
 - catch `ExpertStop` with `except:` or `except BaseException` (`except Exception` is fine): it would
   run past `step_lim`.
 
-## 2. Risk score in the policy server
-
-`intervention/policy_server.py` serves `s` and `features` in `step_info`; `p` is still `None`. Left:
-`--risk_model`, which fills `p` during collection (`intervention/collect.py`). The sweep computes T's `p` offline
-from T's logged features with the trained risk model, so A and T can run in either order.
-
-Open: does the gripper dominate `s`? Check on a few base rollouts (`#parameters`).
-
-## 3. Choose the gates (offline, on T)
-
-| Component | Needs | Does |
-|---|---|---|
-| Risk model | A logs (fake first) | MLP on features + $t$ + $s$; loaded by the server wrapper; adds `p` to T's logs for `intervention/sweep_thresholds.py` |
-
-## 4. Build datasets and train
+## 2. Build datasets and train
 
 | Component | Needs | Does |
 |---|---|---|
 | Budget cutter | collection logs | $N_{\text{take}}$, $N_{\text{roll}}$; `data/cut_<method>_<unit>/` datasets; counts table (`#budget-levels`) |
 | Training records | `train_act.py` | loss terms, kept checkpoints, wall-clock, git and submodule commits, dataset fingerprint |
 
-## 5. Evaluate and report
+## 3. Evaluate and report
 
 | Component | Needs | Does |
 |---|---|---|
