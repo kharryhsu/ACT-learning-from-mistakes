@@ -149,8 +149,8 @@ Also decided:
 **Decided**; the 20 is **Default** · affects: task owners, infra
 
 **Decision.** Frame level $`F = 20\,L_{\text{demo}}`$. Takeover level
-$N_{\text{take}} = F / \operatorname{mean}_m f_m$ and rollout level
-$N_{\text{roll}} = F / \operatorname{mean}_m (r_m f_m)$, rounded, with $r_m$ and $f_m$ measured on
+$N_{\text{take}} = F / \text{mean}_m f_m$ and rollout level
+$N_{\text{roll}} = F / \text{mean}_m (r_m f_m)$, rounded, with $r_m$ and $f_m$ measured on
 each method's frame-unit prefix of its collection log (**Per task**).
 **For you.** Task owners: collect every method up to $F$ frames first, then compute the levels,
 commit them to `docs/EXPERIMENTS.md`, and extend any short log before training takeover or rollout
@@ -188,9 +188,9 @@ fixed numbers set without information (do not equalize).
 **Decided** · affects: infra
 
 **Decision.** A correction **fails** if the expert phase ends without success: no plan found, the
-script ended, or the step limit was reached ([control-units](#control-units)). Its frames count
-toward the frame budget and its takeover and rollout toward theirs, but it is **not trained on**.
-The log records which of the three ended it.
+script ended, the expert's code raised an error, or the step limit was reached
+([control-units](#control-units)). Its frames count toward the frame budget and its takeover and
+rollout toward theirs, but it is **not trained on**. The log records which of the four ended it.
 **For you.** Infra: keep failed corrections, flagged, with their stop cause; end the episode at a
 failed plan or script end without recording idle frames.
 **Why.** Every unit measures expert effort spent, and a failed attempt spent it; training only on
@@ -202,7 +202,10 @@ hides the cost of firing late.
 
 A gate that fires into states nobody can recover from pays budget for no training data, which is
 part of what the comparison measures. Failures are reported per method as a secondary cost, with
-"could not plan" separated from "ran out of time". The rollout cap $N_{\max}$
+"could not plan" separated from "ran out of time". An error is kept apart from "could not plan" so
+that a bug in an expert shows; a rare simulator crash during the expert phase is charged as an error
+too. A takeover that ends before its first frame has 0 frames and no file, and still counts as a
+takeover and a rollout. The rollout cap $N_{\max}$
 ([parameters](#parameters)) stops a method from collecting failures without limit.
 
 </details>
@@ -376,7 +379,8 @@ firing rate to match and no information from the gates; it can collect as soon a
 **Decided** · affects: task owners, infra
 
 **Decision.** A **frame** is stored exactly as in demos: one every `save_freq` (15) sim steps plus
-the extra frames `take_dense_action` saves at the start and end of each move. Under ACT a step is
+the extra frames `take_dense_action` saves at the start and end of each move. $n$ saved pictures are
+$n - 1$ frames, since a frame's action is the next picture's joint positions. Under ACT a step is
 one action; under the expert a step is one stored frame. The expert phase ends at success (checked
 after every frame) or when ACT steps + expert frames reach `step_lim`; nothing after either is
 recorded.
@@ -412,12 +416,14 @@ time limit as a test episode.
   labelled by its episode's outcome. No privileged input. It runs in the policy server. Features:
   the decoder output that ACT's output layer reads, averaged over the 50 chunk steps (512-d).
 - **Firing:** the score stays above $\theta$ for $K$ consecutive steps.
-- **$(\theta, K)$:** replay T's logged scores over a grid; pick the maximum of TPR - FPR per rollout
-  (balanced accuracy), ties to the earlier mean trigger. Same procedure for both gates.
+- **$(\theta, K)$:** one fixed rule for every task and gate. Replay T's logged scores for each
+  $K = 1, \dots, 20$ and every $\theta$ that changes which rollouts fire; pick the maximum of
+  $\text{TPR} - \text{FPR}$ per rollout (balanced accuracy), ties to the earlier mean trigger on
+  failed rollouts (a miss counts as the rollout's length). The pair is then frozen for collection.
 
 **Why.** Each gate stands for a published family (STAC-style temporal consistency, SAFE-like failure
-prediction); one shared threshold rule (Reward-DAgger's protocol) compares each at its own best
-operating point.
+prediction); one shared threshold rule (balanced accuracy, as in Reward-DAgger) compares each at its
+own best operating point.
 **Rejected.** Sampling $z$ for scoring; each paper's own threshold rule; privileged inputs for the
 risk gate; scoring the risk model in the simulator client; other feature layers (below).
 
@@ -444,6 +450,23 @@ risk gate; scoring the risk model in the simulator client; other feature layers 
   add a choice the disagreement gate does not get).
 - **Risk model in the policy server:** the features and $s_t$ are computed there and the act env has
   torch, so features never cross to the simulator process just to be scored.
+- **$\theta$ candidates:** for a given $K$, a rollout fires iff $\theta$ is below its peak, the
+  highest minimum over $K$ consecutive steps. So the peaks (and one value below all scores) cover
+  every outcome, and no grid is needed.
+- **$K$ limit:** a judgement from click_bell's T and A, fixed before any other task's T. A longer $K$
+  acts like a clock: with 40 allowed, 12 of 30 catches on T came after every success had ended,
+  against 5 of 29 with 20. A limit of 10 caught the same failures about 9 steps earlier but with more
+  false alarms (T 4/69 against 1/69; A 7/81 against 0/81). Limits: A is no longer an independent
+  check of this choice, and the gate cannot fire before step $K$.
+- **Failures in the tuning data:** Sentinel (STAC), SAFE and FAIL-Detect set the threshold from
+  successful rollouts only, which bounds false alarms and needs no list of failure kinds, but says
+  nothing about how many failures are caught. We tune one gate for one base model and task, T holds
+  failures of the kind collection will meet, and choosing $K$ needs them. Cost: no false-alarm
+  guarantee, a pair that may fit T's particular failures, and a disagreement gate that needs labelled
+  rollouts for tuning (its score still needs no training).
+- **Against Reward-DAgger:** it takes the earliest-firing setting within 0.02 of the best balanced
+  accuracy, tuned jointly over several tasks, and warns that tuning on one task can overfit. We use
+  earliness only for ties and tune per task.
 - **Threshold rule:** Diff-DAgger's 0.99 quantile, SafeDAgger's "20% unsafe" and ThriftyDAgger's
   budget-rate quantile would make the procedure differ between gates. With one round, the threshold
   matches the policy it runs on. Diff-DAgger uses the same patience rule.
@@ -619,10 +642,10 @@ checkpoint on the test list would be selection on test data.
 | Parameter | Value | Status | Notes |
 |---|---|---|---|
 | Training recipe | see [recipe](#recipe) | Decided; length may be raised per task | |
-| Budget levels | $`F = 20\,L_{\text{demo}}`$; $`N_{\text{take}} = F / \operatorname{mean}_m f_m`$; $`N_{\text{roll}} = F / \operatorname{mean}_m (r_m f_m)`$ | 20: Default; rule: Decided; $N_{\text{take}}$, $N_{\text{roll}}$: Per task | [budget-levels](#budget-levels) |
+| Budget levels | $`F = 20\,L_{\text{demo}}`$; $`N_{\text{take}} = F / \text{mean}_m f_m`$; $`N_{\text{roll}} = F / \text{mean}_m (r_m f_m)`$ | 20: Default; rule: Decided; $N_{\text{take}}$, $N_{\text{roll}}$: Per task | [budget-levels](#budget-levels) |
 | Rollout cap $N_{\max}$ | length of the frozen collection list (400 candidates); extended by appending checked seeds | Default | a method that runs out of seeds has hit the cap; report it |
 | $\lvert A\rvert$, $\lvert T\rvert$ | 100 rollouts each (seeds the expert check fails are skipped, not counted) | Default | each needs enough failures; check against each task's base success rate |
-| $\theta$, $K$ | from the sweep on T | Per task, per gate | range of $K$ in the grid: Open (pilot) |
+| $\theta$, $K$ | from the sweep on T, $K \in \{1, \dots, 20\}$ | Rule and range: Decided; values: per task, per gate | [gates](#gates) |
 | Disagreement distance | L2 normalised by per-joint $\sigma$, gripper included | Default | pilot: check that the gripper does not dominate |
 | Risk model | MLP; GRU if weak | Default | pilot |
 | Temporal ensembling weight | $`\exp(-0.01\,i)`$ | Fixed upstream | `detr/act_policy.py` |

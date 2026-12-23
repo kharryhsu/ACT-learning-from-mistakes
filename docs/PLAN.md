@@ -19,7 +19,7 @@ def takeover(env) -> None:
     """Finish the task from env's current state."""
 ```
 
-**Used by** the takeover hook (section 4) on the live env when a gate fires, and by the episode core
+**Used by** the takeover hook (`intervention/takeover.py`) on the live env when a gate fires, and by the episode core
 from the initial state (expert check, frozen lists, more demos). The hook stops it at success or
 `step_lim` by raising `ExpertStop` from inside a recorded frame.
 
@@ -33,82 +33,28 @@ from the initial state (expert check, frozen lists, more demos). The hook stops 
 - catch `ExpertStop` with `except:` or `except BaseException` (`except Exception` is fine): it would
   run past `step_lim`.
 
-Until the hook exists, test it by calling `takeover(env)` in place of `env.play_once()` in
-`intervention/takeover_test.py`.
-
-## 2. Run sets A and T
-
-### Callers
-
-Each a few dozen lines on top of the episode core (`intervention/episodes.py`), with only the
-arguments its runs need.
-
-| Script | Runs | ACT + server | Expert check | Writes |
-|---|---|---|---|---|
-| `collect.py` | one method on the collection list (section 4) | yes; `moredemos` no | off | rows, corrections; append-only, resumable |
-
-### Risk score in the policy server
+## 2. Risk score in the policy server
 
 `intervention/policy_server.py` serves `s` and `features` in `step_info`; `p` is still `None`. Left:
-`--risk_model`, which fills `p` during collection (section 4). The sweep computes T's `p` offline
+`--risk_model`, which fills `p` during collection (`intervention/collect.py`). The sweep computes T's `p` offline
 from T's logged features with the trained risk model, so A and T can run in either order.
 
 Open: does the gripper dominate `s`? Check on a few base rollouts (`#parameters`).
-
-### Log format
-
-Per run directory `runs/<task>/<run>/` (`README.md`, "Repo layout"):
-
-| File | One per | Fields |
-|---|---|---|
-| `rollouts.jsonl` | rollout, in walking order | seed, steps_act, trigger_step (or null), frames, outcome, stop_cause, failed, correction (episode number or null), method, theta, K, checkpoint, git commit |
-| `steps/<seed>.npz` | rollout | per step: s, p, qpos, features (when logged) |
-| `corrections/data/episode_<N>.hdf5` | takeover | demo format, from upstream's merge |
-
-Plain files, no database. The budget cutter, sweep and risk model read only these.
 
 ## 3. Choose the gates (offline, on T)
 
 | Component | Needs | Does |
 |---|---|---|
-| Gates | log format | the $\theta$-for-$K$-steps rule, shared by `collect.py` and the sweep (`#gates`) |
-| Threshold sweep | gates, T logs (fake logs first) | $(\theta, K)$ per gate, detection curves, planning estimates (`#planning-estimates`) |
-| Risk model | A logs (fake first) | MLP on features + $t$ + $s$; loaded by the server wrapper |
+| Risk model | A logs (fake first) | MLP on features + $t$ + $s$; loaded by the server wrapper; adds `p` to T's logs for `intervention/sweep_thresholds.py` |
 
-## 4. Collect
-
-`collect.py <task> --method disagreement|risk|uniform|moredemos`: walks the frozen collection list
-with `run_act`, using the method's gate as `should_stop`, then the takeover hook. `moredemos` runs
-the hook at step 0, without ACT or a server.
-
-### Takeover hook
-
-Called by `collect.py` when a gate fires, with the live env. ACT's steps so far are `take_action_cnt`.
-
-1. Turn recording on: `save_data`, `save_dir = runs/<task>/<run>/corrections`, the next `ep_num`,
-   `FRAME_IDX = 0`.
-2. Wrap `env._take_picture` (every recorded frame passes through it): after each frame, raise
-   `ExpertStop` (a `BaseException`) to stop the expert at `success` if `check_success()`, or at `step_lim` if ACT steps + frames reach it.
-3. Run `takeover(env)`. If it returns by itself: `no_plan` if `plan_success` is False, `success` if
-   `check_success()`, else `script_end`.
-4. `merge_pkl_to_hdf5_video()` for every correction, failed ones too; `remove_data_cache()`.
-
-Returns the frames, the stop cause and the correction's episode number for the rollout row
-(`#control-units`, `#failed-corrections`). Starting point: `intervention/takeover_test.py`, minus its
-unrecorded gripper release.
-
-### Uniform takeover
-
-Takeover step from `np.random.default_rng(seed)` in $[0, L_{\text{ACT}})$ (`#random-control`).
-
-## 5. Build datasets and train
+## 4. Build datasets and train
 
 | Component | Needs | Does |
 |---|---|---|
 | Budget cutter | collection logs | $N_{\text{take}}$, $N_{\text{roll}}$; `data/cut_<method>_<unit>/` datasets; counts table (`#budget-levels`) |
 | Training records | `train_act.py` | loss terms, kept checkpoints, wall-clock, git and submodule commits, dataset fingerprint |
 
-## 6. Evaluate and report
+## 5. Evaluate and report
 
 | Component | Needs | Does |
 |---|---|---|

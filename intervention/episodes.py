@@ -12,6 +12,7 @@ from __future__ import annotations
 import importlib
 import json
 import re
+import subprocess
 import sys
 import traceback
 from dataclasses import dataclass
@@ -23,6 +24,7 @@ import numpy as np
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(REPO_ROOT), str(REPO_ROOT / "scripts")]
 import eval_policy_xpolicylab as upstream  # noqa: E402
+from takeover import Takeover, record_takeover  # noqa: E402
 
 ACTION_TYPE = "joint"
 CORRECTION_FILE = re.compile(r"episode_(\d+)\.")
@@ -90,7 +92,7 @@ class Sim:
         """Run ACT from the seed's initial state until success, step_lim or should_stop(t, info).
 
         t is the number of ACT actions taken before this step. After "stopped" the env is still open
-        for the takeover hook, and the caller closes it; every other end closes it here.
+        for run_takeover, which closes it; every other end closes it here.
         """
         self._setup(seed)
         env, records = self.env, []
@@ -128,9 +130,37 @@ class Sim:
         self.close()
         return ActResult("success" if env.eval_success else "step_lim", env.take_action_cnt, records)
 
+    def run_takeover(self, save_dir: Path, episode: int) -> Takeover:
+        """The task's expert finishes the episode run_act left open, recorded as correction `episode`."""
+        result = record_takeover(self.env, task_expert(self.task), save_dir, episode)
+        if result.stop_cause == "error":
+            self._close_quietly()
+        else:
+            self.close()
+        return result
+
+    def run_demo(self, seed: int, save_dir: Path, episode: int) -> Takeover:
+        """A takeover from the seed's initial state: a full expert demo, without ACT."""
+        self._setup(seed)
+        return self.run_takeover(save_dir, episode)
+
 
 class RunLog:
-    """Append-only log of one run directory; opening it drops what a crash left uncommitted."""
+    """Append-only log of one run directory; opening it drops what a crash left uncommitted.
+
+    rollouts.jsonl, one row per rollout in walking order:
+        seed, checkpoint, commit
+        steps_act     ACT actions taken
+        trigger_step  the step at which the expert took over; null without a takeover
+        frames        expert frames (0 without a takeover)
+        outcome       success | fail
+        stop_cause    ActResult.end, or Takeover.stop_cause after a takeover
+        failed        did the correction fail? null without a takeover
+        correction    its episode number in corrections/; null without a takeover or without a frame
+        method, theta, K, L_ACT   collect.py's settings; null where they do not apply
+    steps/<seed>.npz, per ACT step: s, p, qpos, features (a field the server left empty is absent).
+    corrections/data/episode_<N>.hdf5: demo format.
+    """
 
     def __init__(self, run_dir: str | Path):
         self.dir = Path(run_dir)
@@ -215,6 +245,11 @@ def walk(seeds: Iterable[int], log: RunLog, run_one: Callable[[int], dict],
         env_errors = 0
         log.append({"seed": seed, **row})
     return is_done(log.rows)
+
+
+def git_commit() -> str | None:
+    return subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=REPO_ROOT,
+                          capture_output=True, text=True).stdout.strip() or None
 
 
 def open_sim(task: str, host: str = "localhost", port: int | None = None,
