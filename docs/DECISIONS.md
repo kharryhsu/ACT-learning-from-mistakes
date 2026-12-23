@@ -418,8 +418,8 @@ time limit as a test episode.
   failed rollouts (a miss counts as the rollout's length). The pair is then frozen for collection.
 
 **Why.** Each gate stands for a published family (STAC-style temporal consistency, SAFE-like failure
-prediction); one shared threshold rule (balanced accuracy, as in Reward-DAgger) compares each at its own best
-operating point.
+prediction); one shared threshold rule (balanced accuracy, as in Reward-DAgger) compares each at its
+own best operating point.
 **Rejected.** Sampling $z$ for scoring; each paper's own threshold rule; privileged inputs for the
 risk gate; scoring the risk model in the simulator client; other feature layers (below).
 
@@ -454,6 +454,12 @@ risk gate; scoring the risk model in the simulator client; other feature layers 
   against 5 of 29 with 20. A limit of 10 caught the same failures about 9 steps earlier but with more
   false alarms (T 4/69 against 1/69; A 7/81 against 0/81). Limits: A is no longer an independent
   check of this choice, and the gate cannot fire before step $K$.
+- **Failures in the tuning data:** Sentinel (STAC), SAFE and FAIL-Detect set the threshold from
+  successful rollouts only, which bounds false alarms and needs no list of failure kinds, but says
+  nothing about how many failures are caught. We tune one gate for one base model and task, T holds
+  failures of the kind collection will meet, and choosing $K$ needs them. Cost: no false-alarm
+  guarantee, a pair that may fit T's particular failures, and a disagreement gate that needs labelled
+  rollouts for tuning (its score still needs no training).
 - **Against Reward-DAgger:** it takes the earliest-firing setting within 0.02 of the best balanced
   accuracy, tuned jointly over several tasks, and warns that tuning on one task can overfit. We use
   earliness only for ties and tune per task.
