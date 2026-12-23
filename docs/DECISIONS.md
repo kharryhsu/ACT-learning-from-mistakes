@@ -188,9 +188,9 @@ fixed numbers set without information (do not equalize).
 **Decided** · affects: infra
 
 **Decision.** A correction **fails** if the expert phase ends without success: no plan found, the
-script ended, or the step limit was reached ([control-units](#control-units)). Its frames count
-toward the frame budget and its takeover and rollout toward theirs, but it is **not trained on**.
-The log records which of the three ended it.
+script ended, the expert's code raised an error, or the step limit was reached
+([control-units](#control-units)). Its frames count toward the frame budget and its takeover and
+rollout toward theirs, but it is **not trained on**. The log records which of the four ended it.
 **For you.** Infra: keep failed corrections, flagged, with their stop cause; end the episode at a
 failed plan or script end without recording idle frames.
 **Why.** Every unit measures expert effort spent, and a failed attempt spent it; training only on
@@ -202,7 +202,10 @@ hides the cost of firing late.
 
 A gate that fires into states nobody can recover from pays budget for no training data, which is
 part of what the comparison measures. Failures are reported per method as a secondary cost, with
-"could not plan" separated from "ran out of time". The rollout cap $N_{\max}$
+"could not plan" separated from "ran out of time". An error is kept apart from "could not plan" so
+that a bug in an expert shows; a rare simulator crash during the expert phase is charged as an error
+too. A takeover that ends before its first frame has 0 frames and no file, and still counts as a
+takeover and a rollout. The rollout cap $N_{\max}$
 ([parameters](#parameters)) stops a method from collecting failures without limit.
 
 </details>
@@ -376,7 +379,8 @@ firing rate to match and no information from the gates; it can collect as soon a
 **Decided** · affects: task owners, infra
 
 **Decision.** A **frame** is stored exactly as in demos: one every `save_freq` (15) sim steps plus
-the extra frames `take_dense_action` saves at the start and end of each move. Under ACT a step is
+the extra frames `take_dense_action` saves at the start and end of each move. $n$ saved pictures are
+$n - 1$ frames, since a frame's action is the next picture's joint positions. Under ACT a step is
 one action; under the expert a step is one stored frame. The expert phase ends at success (checked
 after every frame) or when ACT steps + expert frames reach `step_lim`; nothing after either is
 recorded.

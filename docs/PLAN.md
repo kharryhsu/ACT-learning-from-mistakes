@@ -19,7 +19,7 @@ def takeover(env) -> None:
     """Finish the task from env's current state."""
 ```
 
-**Used by** the takeover hook (section 4) on the live env when a gate fires, and by the episode core
+**Used by** the takeover hook (`intervention/takeover.py`) on the live env when a gate fires, and by the episode core
 from the initial state (expert check, frozen lists, more demos). The hook stops it at success or
 `step_lim` by raising `ExpertStop` from inside a recorded frame.
 
@@ -32,9 +32,6 @@ from the initial state (expert check, frozen lists, more demos). The hook stops 
 - write files, count frames or stop itself: the hook does that;
 - catch `ExpertStop` with `except:` or `except BaseException` (`except Exception` is fine): it would
   run past `step_lim`.
-
-Until the hook exists, test it by calling `takeover(env)` in place of `env.play_once()` in
-`intervention/takeover_test.py`.
 
 ## 2. Run sets A and T
 
@@ -76,24 +73,8 @@ Plain files, no database. The budget cutter, sweep and risk model read only thes
 ## 4. Collect
 
 `collect.py <task> --method disagreement|risk|uniform|moredemos`: walks the frozen collection list
-with `run_act`, using the method's gate as `should_stop`, then the takeover hook. `moredemos` runs
+with `run_act`, using the method's gate as `should_stop`, then `record_takeover`. `moredemos` runs
 the hook at step 0, without ACT or a server.
-
-### Takeover hook
-
-Called by `collect.py` when a gate fires, with the live env. ACT's steps so far are `take_action_cnt`.
-
-1. Turn recording on: `save_data`, `save_dir = runs/<task>/<run>/corrections`, the next `ep_num`,
-   `FRAME_IDX = 0`.
-2. Wrap `env._take_picture` (every recorded frame passes through it): after each frame, raise
-   `ExpertStop` (a `BaseException`) to stop the expert at `success` if `check_success()`, or at `step_lim` if ACT steps + frames reach it.
-3. Run `takeover(env)`. If it returns by itself: `no_plan` if `plan_success` is False, `success` if
-   `check_success()`, else `script_end`.
-4. `merge_pkl_to_hdf5_video()` for every correction, failed ones too; `remove_data_cache()`.
-
-Returns the frames, the stop cause and the correction's episode number for the rollout row
-(`#control-units`, `#failed-corrections`). Starting point: `intervention/takeover_test.py`, minus its
-unrecorded gripper release.
 
 ### Uniform takeover
 
