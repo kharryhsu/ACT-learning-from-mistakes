@@ -412,11 +412,13 @@ time limit as a test episode.
   labelled by its episode's outcome. No privileged input. It runs in the policy server. Features:
   the decoder output that ACT's output layer reads, averaged over the 50 chunk steps (512-d).
 - **Firing:** the score stays above $\theta$ for $K$ consecutive steps.
-- **$(\theta, K)$:** replay T's logged scores over a grid; pick the maximum of TPR - FPR per rollout
-  (balanced accuracy), ties to the earlier mean trigger. Same procedure for both gates.
+- **$(\theta, K)$:** one fixed rule for every task and gate. Replay T's logged scores for each
+  $K = 1, \dots, 20$ and every $\theta$ that changes which rollouts fire; pick the maximum of
+  $\text{TPR} - \text{FPR}$ per rollout (balanced accuracy), ties to the earlier mean trigger on
+  failed rollouts (a miss counts as the rollout's length). The pair is then frozen for collection.
 
 **Why.** Each gate stands for a published family (STAC-style temporal consistency, SAFE-like failure
-prediction); one shared threshold rule (Reward-DAgger's protocol) compares each at its own best
+prediction); one shared threshold rule (balanced accuracy, as in Reward-DAgger) compares each at its own best
 operating point.
 **Rejected.** Sampling $z$ for scoring; each paper's own threshold rule; privileged inputs for the
 risk gate; scoring the risk model in the simulator client; other feature layers (below).
@@ -444,6 +446,17 @@ risk gate; scoring the risk model in the simulator client; other feature layers 
   add a choice the disagreement gate does not get).
 - **Risk model in the policy server:** the features and $s_t$ are computed there and the act env has
   torch, so features never cross to the simulator process just to be scored.
+- **$\theta$ candidates:** for a given $K$, a rollout fires iff $\theta$ is below its peak, the
+  highest minimum over $K$ consecutive steps. So the peaks (and one value below all scores) cover
+  every outcome, and no grid is needed.
+- **$K$ limit:** a judgement from click_bell's T and A, fixed before any other task's T. A longer $K$
+  acts like a clock: with 40 allowed, 12 of 30 catches on T came after every success had ended,
+  against 5 of 29 with 20. A limit of 10 caught the same failures about 9 steps earlier but with more
+  false alarms (T 4/69 against 1/69; A 7/81 against 0/81). Limits: A is no longer an independent
+  check of this choice, and the gate cannot fire before step $K$.
+- **Against Reward-DAgger:** it takes the earliest-firing setting within 0.02 of the best balanced
+  accuracy, tuned jointly over several tasks, and warns that tuning on one task can overfit. We use
+  earliness only for ties and tune per task.
 - **Threshold rule:** Diff-DAgger's 0.99 quantile, SafeDAgger's "20% unsafe" and ThriftyDAgger's
   budget-rate quantile would make the procedure differ between gates. With one round, the threshold
   matches the policy it runs on. Diff-DAgger uses the same patience rule.
@@ -622,7 +635,7 @@ checkpoint on the test list would be selection on test data.
 | Budget levels | $`F = 20\,L_{\text{demo}}`$; $`N_{\text{take}} = F / \text{mean}_m f_m`$; $`N_{\text{roll}} = F / \text{mean}_m (r_m f_m)`$ | 20: Default; rule: Decided; $N_{\text{take}}$, $N_{\text{roll}}$: Per task | [budget-levels](#budget-levels) |
 | Rollout cap $N_{\max}$ | length of the frozen collection list (400 candidates); extended by appending checked seeds | Default | a method that runs out of seeds has hit the cap; report it |
 | $\lvert A\rvert$, $\lvert T\rvert$ | 100 rollouts each (seeds the expert check fails are skipped, not counted) | Default | each needs enough failures; check against each task's base success rate |
-| $\theta$, $K$ | from the sweep on T | Per task, per gate | range of $K$ in the grid: Open (pilot) |
+| $\theta$, $K$ | from the sweep on T, $K \in \{1, \dots, 20\}$ | Rule and range: Decided; values: per task, per gate | [gates](#gates) |
 | Disagreement distance | L2 normalised by per-joint $\sigma$, gripper included | Default | pilot: check that the gripper does not dominate |
 | Risk model | MLP; GRU if weak | Default | pilot |
 | Temporal ensembling weight | $`\exp(-0.01\,i)`$ | Fixed upstream | `detr/act_policy.py` |

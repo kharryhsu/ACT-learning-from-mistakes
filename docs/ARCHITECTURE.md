@@ -52,6 +52,7 @@ Used here and in `docs/DECISIONS.md`.
 | Symbol | Meaning |
 |---|---|
 | $\theta$, $K$ | a gate's threshold and patience |
+| TPR, FPR | for a gate replayed on base-ACT rollouts: the fraction of failed rollouts in which it fires (caught failures), and the fraction of successful ones in which it fires (false alarms). Balanced accuracy is $(1 + \text{TPR} - \text{FPR}) / 2$, so the highest $\text{TPR} - \text{FPR}$ is also the best balanced accuracy |
 | $s_t$, $p_t$ | at step $t$: the disagreement score; the risk gate's predicted probability of failure |
 | $\sigma$ | the running checkpoint's per-joint `action_std`, which normalises the disagreement score |
 | $L_{\text{demo}}$ | mean length of the task's base demos, in stored frames |
@@ -180,7 +181,8 @@ Upstream code is not edited, so changes to ACT's behaviour are wrappers in `inte
 | Uniform takeover | Draws the takeover step from a generator seeded by the episode seed, so reruns repeat it | seed, $L_{\text{ACT}}$ → takeover step |
 | More-demos collector | Full expert demos on the frozen collection list, in order, logged like a method's collection | seeds → log + demos |
 | Risk model | Builds a dataset from A's logs and trains the failure predictor on meow3; the policy server runs it online during collection | A logs → model → per-step failure probability |
-| Threshold sweep | Replays T's logged scores over a grid of $(\theta, K)$ per gate and picks each gate's operating point; draws detection curves; runs on meow3, next to the risk model | T logs → $\theta$, $K$, detection curves |
+| Gates (`intervention/gates.py`) | The firing rule ($\theta$ for $K$ steps), online for collection and replayed on logs for the sweep | per-step score → fire or not |
+| Threshold sweep (`intervention/sweep_thresholds.py`) | Replays T's logged scores over every $\theta$ that matters and each $K$ and picks each gate's operating point; $L_{\text{ACT}}$, detection curves and planning estimates; runs on meow3, next to the risk model | T logs → $\theta$, $K$, $L_{\text{ACT}}$, detection curves, estimates |
 | Budget cutter | Computes the takeover and rollout budgets from the collection logs; cuts each (method, unit) dataset as a log prefix; writes the counts table; runs on meow3, next to training | collection logs → datasets + counts |
 | Training (`intervention/train_act.py`) | Trains ACT with a fixed sample budget, sampling frames uniformly (so short corrections are not over-weighted) and normalising with unpadded stats from the model's own data | dataset → checkpoint |
 | Frozen-list builder (`intervention/build_seed_lists.py`) | Builds the frozen seed lists with two expert checks per candidate, no policy server | candidate seeds → test and collection lists |

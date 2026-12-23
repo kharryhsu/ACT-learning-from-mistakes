@@ -71,9 +71,7 @@ Plain files, no database. The budget cutter, sweep and risk model read only thes
 
 | Component | Needs | Does |
 |---|---|---|
-| Gates | log format | the $\theta$-for-$K$-steps rule, shared by `collect.py` and the sweep (`#gates`) |
-| Threshold sweep | gates, T logs (fake logs first) | $(\theta, K)$ per gate, detection curves, planning estimates (`#planning-estimates`) |
-| Risk model | A logs (fake first) | MLP on features + $t$ + $s$; loaded by the server wrapper |
+| Risk model | A logs (fake first) | MLP on features + $t$ + $s$; loaded by the server wrapper; adds `p` to T's logs for `intervention/sweep_thresholds.py` |
 
 ## 4. Collect
 
