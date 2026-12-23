@@ -11,12 +11,11 @@ Writes runs/<task>/{A,T}/ with per-step logs, or eval_result/<task>/<checkpoint>
 from __future__ import annotations
 
 import argparse
-import subprocess
 import sys
 from pathlib import Path
 from typing import Callable, Sequence
 
-from episodes import REPO_ROOT, RunLog, Sim, SkipSeed, open_sim, walk
+from episodes import REPO_ROOT, RunLog, Sim, SkipSeed, git_commit, open_sim, walk
 
 SET_STARTS = {"A": 300000, "T": 400000}
 BLOCK = 100000
@@ -34,10 +33,9 @@ def rollout(sim: Sim, log: RunLog, run: str, checkpoint: str) -> Callable[[int],
     if logged - {checkpoint}:
         sys.exit(f"{log.dir} holds rollouts of {sorted(logged)}, not {checkpoint}: use a new run")
     is_set = run in SET_STARTS
-    commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=REPO_ROOT,
-                            capture_output=True, text=True).stdout.strip() or None
+    commit = git_commit()
     no_takeover = {"trigger_step": None, "frames": 0, "failed": None, "correction": None,
-                   "method": None, "theta": None, "K": None}
+                   "method": None, "theta": None, "K": None, "L_ACT": None}
 
     def run_one(seed: int) -> dict:
         if is_set and not sim.expert_check(seed):
