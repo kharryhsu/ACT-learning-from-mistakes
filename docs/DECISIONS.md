@@ -149,8 +149,8 @@ Also decided:
 **Decided**; the 20 is **Default** · affects: task owners, infra
 
 **Decision.** Frame level $`F = 20\,L_{\text{demo}}`$. Takeover level
-$N_{\text{take}} = F / \operatorname{mean}_m f_m$ and rollout level
-$N_{\text{roll}} = F / \operatorname{mean}_m (r_m f_m)$, rounded, with $r_m$ and $f_m$ measured on
+$N_{\text{take}} = F / \text{mean}_m f_m$ and rollout level
+$N_{\text{roll}} = F / \text{mean}_m (r_m f_m)$, rounded, with $r_m$ and $f_m$ measured on
 each method's frame-unit prefix of its collection log (**Per task**).
 **For you.** Task owners: collect every method up to $F$ frames first, then compute the levels,
 commit them to `docs/EXPERIMENTS.md`, and extend any short log before training takeover or rollout
@@ -619,7 +619,7 @@ checkpoint on the test list would be selection on test data.
 | Parameter | Value | Status | Notes |
 |---|---|---|---|
 | Training recipe | see [recipe](#recipe) | Decided; length may be raised per task | |
-| Budget levels | $`F = 20\,L_{\text{demo}}`$; $`N_{\text{take}} = F / \operatorname{mean}_m f_m`$; $`N_{\text{roll}} = F / \operatorname{mean}_m (r_m f_m)`$ | 20: Default; rule: Decided; $N_{\text{take}}$, $N_{\text{roll}}$: Per task | [budget-levels](#budget-levels) |
+| Budget levels | $`F = 20\,L_{\text{demo}}`$; $`N_{\text{take}} = F / \text{mean}_m f_m`$; $`N_{\text{roll}} = F / \text{mean}_m (r_m f_m)`$ | 20: Default; rule: Decided; $N_{\text{take}}$, $N_{\text{roll}}$: Per task | [budget-levels](#budget-levels) |
 | Rollout cap $N_{\max}$ | length of the frozen collection list (400 candidates); extended by appending checked seeds | Default | a method that runs out of seeds has hit the cap; report it |
 | $\lvert A\rvert$, $\lvert T\rvert$ | 100 rollouts each (seeds the expert check fails are skipped, not counted) | Default | each needs enough failures; check against each task's base success rate |
 | $\theta$, $K$ | from the sweep on T | Per task, per gate | range of $K$ in the grid: Open (pilot) |
