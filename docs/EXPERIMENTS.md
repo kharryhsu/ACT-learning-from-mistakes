@@ -63,3 +63,18 @@ each trained model and its eval.
     intervention/train_act.py demo_clean click_bell
     aloha_agilex joint --steps 18750`
   - Synced `policy_last.ckpt` + `dataset_stats.pkl` to meow1.
+- **Step 4 frozen seed lists and sets A/T**
+  (commit `dbaa763`, `demo_clean-click_bell-aloha_agilex-joint-0`):
+  - Test list (`python intervention/build_seed_lists.py
+    click_bell test`, meow1 GPU 5): **200/201** kept ->
+    `intervention/seed_lists/click_bell_test.txt`.
+  - Collection list (`python intervention/build_seed_lists.py
+    click_bell collection`, meow1 GPU 0): **400/400** kept ->
+    `intervention/seed_lists/click_bell_collection.txt`.
+  - Set A (`run_rollouts.py click_bell A ... --rollouts 100`,
+    meow1 GPU 5, seeds `300000+`): **81/100** succeeded,
+    `0` skipped; synced `runs/click_bell/A` to meow3.
+  - Set T (`run_rollouts.py click_bell T ... --rollouts 100`,
+    meow1 GPU 0, seeds `400000+`): **69/100** succeeded,
+    `0` skipped, `L_ACT = 52.0`; synced `runs/click_bell/T`
+    to meow3.
