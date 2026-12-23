@@ -57,24 +57,38 @@ each trained model and its eval.
     `demo_clean` demos (`L_demo = 77.1`, min `74`, max `86`,
     frame budget `F = 20 * L_demo = 1542`).
 - **Step 3 base model** (trained on meow3 GPU 1, `act-rocm`):
-  - Checkpoint id:
-    `demo_clean-click_bell-aloha_agilex-joint-0`
-  - Command: `CUDA_VISIBLE_DEVICES=1 python
-    intervention/train_act.py demo_clean click_bell
-    aloha_agilex joint --steps 18750`
+  - Checkpoint id: `demo_clean-click_bell-aloha_agilex-joint-0`
   - Synced `policy_last.ckpt` + `dataset_stats.pkl` to meow1.
+
+  ```bash
+  # Data prep (meow3, act-rocm)
+  cd XPolicyLab/policy/ACT
+  bash process_data.sh demo_clean click_bell aloha_agilex joint
+
+  # Train (meow3, act-rocm)
+  cd /tmp2/b13902061/wt/harry
+  CUDA_VISIBLE_DEVICES=1 python intervention/train_act.py demo_clean click_bell aloha_agilex joint --steps 18750
+  ```
+
 - **Step 4 frozen seed lists and sets A/T**
   (commit `dbaa763`, `demo_clean-click_bell-aloha_agilex-joint-0`):
-  - Test list (`python intervention/build_seed_lists.py
-    click_bell test`, meow1 GPU 5): **200/201** kept ->
-    `intervention/seed_lists/click_bell_test.txt`.
-  - Collection list (`python intervention/build_seed_lists.py
-    click_bell collection`, meow1 GPU 0): **400/400** kept ->
-    `intervention/seed_lists/click_bell_collection.txt`.
-  - Set A (`run_rollouts.py click_bell A ... --rollouts 100`,
-    meow1 GPU 5, seeds `300000+`): **81/100** succeeded,
-    `0` skipped; synced `runs/click_bell/A` to meow3.
-  - Set T (`run_rollouts.py click_bell T ... --rollouts 100`,
-    meow1 GPU 0, seeds `400000+`): **69/100** succeeded,
-    `0` skipped, `L_ACT = 52.0`; synced `runs/click_bell/T`
-    to meow3.
+  - Test list (meow1 GPU 5): **200/201** kept -> `intervention/seed_lists/click_bell_test.txt`.
+  - Collection list (meow1 GPU 0): **400/400** kept -> `intervention/seed_lists/click_bell_collection.txt`.
+  - Set A (meow1 GPU 5, seeds `300000+`): **81/100** succeeded, `0` skipped; synced `runs/click_bell/A` to meow3.
+  - Set T (meow1 GPU 0, seeds `400000+`): **69/100** succeeded, `0` skipped, `L_ACT = 52.0`; synced `runs/click_bell/T` to meow3.
+
+  ```bash
+  CKPT=demo_clean-click_bell-aloha_agilex-joint-0
+
+  # Frozen seed lists (meow1, RoboTwin env)
+  CUDA_VISIBLE_DEVICES=5 python intervention/build_seed_lists.py click_bell test
+  CUDA_VISIBLE_DEVICES=0 python intervention/build_seed_lists.py click_bell collection
+
+  # Set A: server (meow1 GPU 5, act env), then client (RoboTwin env)
+  CUDA_VISIBLE_DEVICES=5 python intervention/policy_server.py RoboTwin click_bell $CKPT arx_x5 joint 2 18091
+  CUDA_VISIBLE_DEVICES=5 python intervention/run_rollouts.py click_bell A $CKPT --port 18091 --rollouts 100
+
+  # Set T: server (meow1 GPU 0, act env), then client (RoboTwin env)
+  CUDA_VISIBLE_DEVICES=0 python intervention/policy_server.py RoboTwin click_bell $CKPT arx_x5 joint 3 18092
+  CUDA_VISIBLE_DEVICES=0 python intervention/run_rollouts.py click_bell T $CKPT --port 18092 --rollouts 100
+  ```
