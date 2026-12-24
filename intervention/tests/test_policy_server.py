@@ -34,7 +34,7 @@ def test_score_is_weighted_variance_around_acts_blend() -> None:
 def server_at(t: int, buffer: torch.Tensor, temporal_agg: bool = True) -> ScoredModel:
     server = ScoredModel.__new__(ScoredModel)  # skips loading a checkpoint
     server.model = types.SimpleNamespace(t=t, all_time_actions=buffer, temporal_agg=temporal_agg)
-    server.features = None
+    server.features, server.risk = None, None
     return server
 
 
@@ -68,6 +68,14 @@ def test_features_are_the_output_layers_input_averaged_over_the_chunk() -> None:
     assert torch.equal(torch.as_tensor(server.step_info()["features"]), hs[0].mean(0))
 
 
+def test_a_risk_model_scores_the_step_just_served() -> None:
+    server = server_at(2, torch.zeros(3, 5, 2))
+    server.features = [7.0]
+    server.risk = types.SimpleNamespace(prob=lambda features, s, t: (features, s, t))
+
+    assert server.step_info()["p"] == ([7.0], 0.0, 1)  # t was advanced past the served step
+
+
 def test_step_info_refuses_without_a_served_step_or_ensembling() -> None:
     for server in (server_at(0, torch.zeros(3, 5, 2)), server_at(2, torch.zeros(3, 5, 2), False)):
         try:
@@ -82,5 +90,6 @@ if __name__ == "__main__":
     test_score_is_weighted_variance_around_acts_blend()
     test_step_info_scores_the_step_just_served()
     test_features_are_the_output_layers_input_averaged_over_the_chunk()
+    test_a_risk_model_scores_the_step_just_served()
     test_step_info_refuses_without_a_served_step_or_ensembling()
     print("ok")

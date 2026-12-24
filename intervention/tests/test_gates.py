@@ -13,7 +13,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from gates import ThresholdGate, trigger_step  # noqa: E402
-from sweep_thresholds import (Rollout, best_threshold, detection_curve, gate_plan,  # noqa: E402
+from sweep_thresholds import (Rollout, add_risk, best_threshold, detection_curve, gate_plan,  # noqa: E402
                               load_rollouts, uniform_plan)
 
 
@@ -114,6 +114,23 @@ def test_loading_reads_outcomes_and_scores_and_drops_crashed_rollouts() -> None:
 
         assert [(r.seed, r.failed, r.length) for r in runs] == [(1, False, 2), (2, True, 3)]
         assert set(runs[0].scores) == {"s"}, "no p until there is a risk model"
+
+
+def test_risk_scores_come_from_the_risk_models_file_and_must_cover_T() -> None:
+    with tempfile.TemporaryDirectory() as d:
+        path, runs = Path(d, "T_p.npz"), rollouts((True, [0, 0]), (False, [0]))
+        add_risk(runs, path)
+        assert "p" not in runs[0].scores, "not scored yet: the risk gate is left out"
+
+        np.savez(path, **{"0": np.array([0.2, 0.9]), "1": np.array([0.1])})
+        add_risk(runs, path)
+        assert runs[0].scores["p"].tolist() == [0.2, 0.9]
+
+        try:
+            add_risk(rollouts((True, [0]), (False, [0]), (True, [0])), path)
+        except SystemExit:
+            return
+        raise AssertionError("a T that grew must be rescored")
 
 
 if __name__ == "__main__":

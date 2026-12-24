@@ -71,9 +71,10 @@ runs/<task>/A/, runs/<task>/T/           rollout logs                           
 runs/<task>/collect_<method>/            collection logs + corrections                 from the task's machine
 runs/<task>/risk_model/                  risk model, trained on A                      made here
 runs/<task>/sweep/                       both gates' threshold sweeps on T             made here
-data/cut_<method>_<unit>/<task>/aloha_agilex/   training datasets (moredemos: frames only)   made here
+data/cut_<method>_<unit>/<task>/         training dataset + cut.json (moredemos: frames only)   made here
+runs/<task>/cuts.csv                     frames, takeovers, rollouts and failures of every cut   made here
 XPolicyLab/policy/ACT/processed_data/    converted datasets; deleted after training    made here
-XPolicyLab/policy/ACT/checkpoints/<dataset>-<task>-aloha_agilex-joint-0/   every checkpoint   made here
+XPolicyLab/policy/ACT/checkpoints/<dataset>-<task>-aloha_agilex-joint-0/   every checkpoint + training records   made here
 ```
 
 `<unit>` is `frames`, `takeovers` or `rollouts`. In git: the frozen seed lists

@@ -101,3 +101,17 @@ each trained model and its eval.
   ```bash
   python intervention/sweep_thresholds.py click_bell --l_demo 77.1
   ```
+
+- **Risk gate's model and threshold** (trained on A, swept on T; meow3, CPU only, commit `720423e`;
+  writes `runs/click_bell/risk_model/` and `runs/click_bell/sweep/`):
+  - Model: L2 weight 0.3. Held-out on A, the AUC between rollouts at the same step is 0.88-0.91 from
+    step 0 to 50. Timer check: mean $p$ on successes goes from 0.16 (step 0) to 0.22 (step 50), far
+    below $\theta$.
+  - **$\theta = 0.51$, $K = 19$** (rounded from 0.5057; the same rollouts fire on T).
+  - T: fires on 30/31 failures and 3/69 successes, on 27 of the 30 at step 18, the earliest that
+    $K = 19$ allows: the model mostly recognises hard starting scenes.
+
+  ```bash
+  python intervention/risk_model.py click_bell
+  python intervention/sweep_thresholds.py click_bell --l_demo 77.1
+  ```
