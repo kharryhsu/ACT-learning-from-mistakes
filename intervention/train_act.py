@@ -11,12 +11,14 @@ From the repo root after process_data.sh, in the act env:
 Rerun the same command to resume; a larger --steps extends a finished run.
 
 Writes XPolicyLab/policy/ACT/checkpoints/<dataset>-<task>-<env_cfg>-<action_type>-<seed>/:
-policy_last.ckpt, dataset_stats.pkl, resume.pt and policy_step_<N>.ckpt every --save_every steps.
+policy_last.ckpt, dataset_stats.pkl, resume.pt, policy_step_<N>.ckpt every --save_every steps, and
+the records in train_records.py (train_log.csv, run.json).
 """
 import argparse
 import json
 import os
 import pickle
+import socket
 import sys
 import time
 from pathlib import Path
@@ -32,6 +34,7 @@ sys.path[:0] = [str(ACT_DIR), str(REPO_ROOT)]
 
 from detr.act_policy import ACTPolicy  # noqa: E402
 from detr.main import get_args_parser  # noqa: E402
+from train_records import LOSSES, RunRecord, check_fingerprint, dataset_hash, source_state  # noqa: E402
 from utils import EpisodicDataset  # noqa: E402
 from XPolicyLab.utils.process_data import get_action_dim  # noqa: E402
 
@@ -132,9 +135,7 @@ def load_resume(path: Path, policy: ACTPolicy, fingerprint: dict) -> int:
     if not path.exists():
         return 0
     state = torch.load(path, map_location="cuda", weights_only=True)
-    if state["fingerprint"] != fingerprint:
-        sys.exit(f"{path} was written with different settings:\n  {state['fingerprint']}\n"
-                 f"now:\n  {fingerprint}\nUse another --ckpt_dir or delete it.")
+    check_fingerprint(state["fingerprint"], fingerprint, path)
     policy.load_state_dict(state["model"])
     policy.optimizer.load_state_dict(state["optimizer"])
     print(f"Resuming from step {state['step']}", flush=True)
@@ -161,9 +162,10 @@ def validate(policy: ACTPolicy, val_set: EpisodicDataset, batch_size: int, bf16:
 
 
 def train(policy: ACTPolicy, loader: DataLoader, val_set: EpisodicDataset | None,
-          args: argparse.Namespace, start_step: int, fingerprint: dict) -> None:
+          args: argparse.Namespace, start_step: int, fingerprint: dict, record: RunRecord) -> None:
     policy.train()
     batches, t0 = iter(loader), time.time()
+    loss_sum, loss_steps = torch.zeros(len(LOSSES), device="cuda"), 0
     for step in range(start_step + 1, args.steps + 1):
         image, qpos, action, is_pad = (t.cuda(non_blocking=True) for t in next(batches))
         with torch.autocast("cuda", dtype=torch.bfloat16, enabled=args.bf16):
@@ -171,18 +173,25 @@ def train(policy: ACTPolicy, loader: DataLoader, val_set: EpisodicDataset | None
         losses["loss"].backward()
         policy.optimizer.step()
         policy.optimizer.zero_grad()
+        loss_sum += torch.stack([losses[k].detach().float() for k in LOSSES])
+        loss_steps += 1
 
         if step % args.log_every == 0:
+            mean = dict(zip(LOSSES, (loss_sum / loss_steps).tolist()))
+            loss_sum.zero_()
+            loss_steps = 0
+            record.log(step, mean)
             rate = (step - start_step) / (time.time() - t0)
             eta_h = (args.steps - step) / rate / 3600
-            print(f"step {step}/{args.steps}  loss {losses['loss'].item():.4f}  l1 {losses['l1'].item():.4f}"
-                  f"  kl {losses['kl'].item():.4f}  {rate:.2f} steps/s  eta {eta_h:.1f}h", flush=True)
+            print(f"step {step}/{args.steps}  loss {mean['loss']:.4f}  l1 {mean['l1']:.4f}"
+                  f"  kl {mean['kl']:.4f}  {rate:.2f} steps/s  eta {eta_h:.1f}h", flush=True)
         if val_set is not None and step % args.val_every == 0:
             print(f"step {step}  val_loss {validate(policy, val_set, args.batch_size, args.bf16):.4f}", flush=True)
         if args.save_every and step % args.save_every == 0:
             torch.save(policy.state_dict(), args.ckpt_dir / f"policy_step_{step}.ckpt")
         if step % args.resume_every == 0 or step == args.steps:
             save_resume(args.ckpt_dir / "resume.pt", policy, step, fingerprint)
+            record.checkpoint(step)
 
 
 def main() -> None:
@@ -204,13 +213,15 @@ def main() -> None:
     stats, lengths = unpadded_norm_stats(dataset_dir, num_episodes)
     train_ids, val_ids = split_episodes(num_episodes, args.val_every, args.seed)
     args.ckpt_dir.mkdir(parents=True, exist_ok=True)
-    with open(args.ckpt_dir / "dataset_stats.pkl", "wb") as f:
-        pickle.dump(stats, f)
 
     policy = build_policy(args).cuda()
     fingerprint = {"setting": setting, "seed": args.seed, "batch_size": args.batch_size, "bf16": args.bf16,
-                   "lr": args.lr, "train_ids": train_ids, "sampler": "frame-uniform"}
+                   "lr": args.lr, "train_ids": train_ids, "sampler": "frame-uniform",
+                   "dataset_hash": dataset_hash(dataset_dir, num_episodes)}
     start_step = load_resume(args.ckpt_dir / "resume.pt", policy, fingerprint)
+    # After the resume check: a refused run must not replace the stats of the model already there.
+    with open(args.ckpt_dir / "dataset_stats.pkl", "wb") as f:
+        pickle.dump(stats, f)
     # Reseed so a resumed run does not replay the frames it already trained on.
     torch.manual_seed(args.seed + start_step)
 
@@ -226,7 +237,13 @@ def main() -> None:
           f" (= {epochs:.0f} train.sh epochs), batch {args.batch_size} -> {args.ckpt_dir}", flush=True)
 
     if start_step < args.steps:
-        train(policy, loader, val_set, args, start_step, fingerprint)
+        record = RunRecord(
+            args.ckpt_dir, start_step,
+            settings={k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()},
+            dataset={"hash": fingerprint["dataset_hash"], "episodes": num_episodes, "frames": sum(lengths)},
+            session={"host": socket.gethostname(), "gpu": torch.cuda.get_device_name(), "repo": source_state(REPO_ROOT),
+                     "submodule": source_state(REPO_ROOT / "XPolicyLab")})
+        train(policy, loader, val_set, args, start_step, fingerprint, record)
     torch.save(policy.state_dict(), args.ckpt_dir / "policy_last.ckpt")
     print(f"Done: {args.ckpt_dir / 'policy_last.ckpt'}", flush=True)
 

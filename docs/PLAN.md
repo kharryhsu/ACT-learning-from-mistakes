@@ -33,13 +33,7 @@ from the initial state (expert check, frozen lists, more demos). The hook stops 
 - catch `ExpertStop` with `except:` or `except BaseException` (`except Exception` is fine): it would
   run past `step_lim`.
 
-## 2. Train
-
-| Component | Needs | Does |
-|---|---|---|
-| Training records | `train_act.py` | loss terms, kept checkpoints, wall-clock, git and submodule commits, dataset fingerprint |
-
-## 3. Evaluate and report
+## 2. Evaluate and report
 
 | Component | Needs | Does |
 |---|---|---|

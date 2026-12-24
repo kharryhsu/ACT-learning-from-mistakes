@@ -74,7 +74,7 @@ runs/<task>/sweep/                       both gates' threshold sweeps on T      
 data/cut_<method>_<unit>/<task>/         training dataset + cut.json (moredemos: frames only)   made here
 runs/<task>/cuts.csv                     frames, takeovers, rollouts and failures of every cut   made here
 XPolicyLab/policy/ACT/processed_data/    converted datasets; deleted after training    made here
-XPolicyLab/policy/ACT/checkpoints/<dataset>-<task>-aloha_agilex-joint-0/   every checkpoint   made here
+XPolicyLab/policy/ACT/checkpoints/<dataset>-<task>-aloha_agilex-joint-0/   every checkpoint + training records   made here
 ```
 
 `<unit>` is `frames`, `takeovers` or `rollouts`. In git: the frozen seed lists
