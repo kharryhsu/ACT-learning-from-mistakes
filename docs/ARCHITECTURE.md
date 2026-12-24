@@ -52,6 +52,7 @@ Used here and in `docs/DECISIONS.md`.
 | Symbol | Meaning |
 |---|---|
 | $\theta$, $K$ | a gate's threshold and patience |
+| TPR, FPR | for a gate replayed on base-ACT rollouts: the fraction of failed rollouts in which it fires (caught failures), and the fraction of successful ones in which it fires (false alarms). Balanced accuracy is $(1 + \text{TPR} - \text{FPR}) / 2$, so the highest $\text{TPR} - \text{FPR}$ is also the best balanced accuracy |
 | $s_t$, $p_t$ | at step $t$: the disagreement score; the risk gate's predicted probability of failure |
 | $\sigma$ | the running checkpoint's per-joint `action_std`, which normalises the disagreement score |
 | $L_{\text{demo}}$ | mean length of the task's base demos, in stored frames |
@@ -172,17 +173,19 @@ Upstream code is not edited, so changes to ACT's behaviour are wrappers in `inte
 | Component | Does | Input → output |
 |---|---|---|
 | Episode loop (`intervention/episodes.py`: the core; the callers are the runner, builder and collectors below) | Runs every rollout (A, T, collection, more demos, frozen lists, eval) on a seed list: steps ACT through the policy server, reads the gate scores between steps, hands the live env to the takeover hook; replaces upstream's eval loop (`#episode-loop`) | seed list + checkpoint + options → logs |
-| Rollout log format | One schema for every logged rollout: per step the seed, step, controller (ACT or expert), gate scores, ACT features (or a pointer), joint positions; per rollout the trigger step, frames, outcome and stop cause | shared by all components below |
+| Rollout log format (`intervention/episodes.py`, `RunLog`) | One schema for every logged rollout: per ACT step the gate scores, ACT features and joint positions; per rollout the seed, trigger step, frames, outcome and stop cause | shared by all components below |
 | Policy-server additions (`intervention/policy_server.py`: upstream's ACT server plus `step_info`) | Serves per step the disagreement score $s$ from ACT's stored chunk predictions, ACT's internal features (the decoder output averaged over the chunk, `#gates`) and the risk gate's failure probability $p$ (when given a risk model) | live ACT → per-step $s$, $p$, features |
 | Rollout runner and eval (`intervention/run_rollouts.py`) | Runs base ACT with no takeovers: A and T on their seed blocks with the expert check on, logging every step; the final eval on the test list with the check off | checkpoint + seeds → logs of A and T; per-episode eval outcomes |
-| Takeover hook | Hands the live mid-episode simulator to the task's stage-aware expert; records each state-changing expert action as demo-format frames; stops at success or the step limit (ACT steps plus expert frames); records why it stopped | live env → one correction episode + its metadata |
-| Collection loop | Walks the frozen collection list with one method's gate active; calls the takeover hook when it fires; append-only and resumable, so a log can be extended later | checkpoint + gate + thresholds → collection log + corrections |
-| Uniform takeover | Draws the takeover step from a generator seeded by the episode seed, so reruns repeat it | seed, $L_{\text{ACT}}$ → takeover step |
-| More-demos collector | Full expert demos on the frozen collection list, in order, logged like a method's collection | seeds → log + demos |
-| Risk model | Builds a dataset from A's logs and trains the failure predictor on meow3; the policy server runs it online during collection | A logs → model → per-step failure probability |
-| Threshold sweep | Replays T's logged scores over a grid of $(\theta, K)$ per gate and picks each gate's operating point; draws detection curves; runs on meow3, next to the risk model | T logs → $\theta$, $K$, detection curves |
-| Budget cutter | Computes the takeover and rollout budgets from the collection logs; cuts each (method, unit) dataset as a log prefix; writes the counts table; runs on meow3, next to training | collection logs → datasets + counts |
+| Takeover hook (`intervention/takeover.py`) | Hands the live mid-episode simulator to the task's stage-aware expert; records each state-changing expert action as demo-format frames; stops at success or the step limit (ACT steps plus expert frames); records why it stopped | live env → one correction episode + its metadata |
+| Collection loop (`intervention/collect.py`) | Walks the frozen collection list with one method's gate active; calls the takeover hook when it fires; append-only and resumable, so a log can be extended later to a takeover or rollout level | checkpoint + gate + thresholds → collection log + corrections |
+| Uniform takeover (`intervention/collect.py`) | Draws the takeover step from a generator seeded by the episode seed, so reruns repeat it | seed, $L_{\text{ACT}}$ → takeover step |
+| More-demos collector (`intervention/collect.py`) | Full expert demos on the frozen collection list, in order, logged like a method's collection | seeds → log + demos |
+| Risk model (`intervention/risk_model.py`) | Trains the failure predictor on A's logs on meow3 (CPU), with a cross-validated timer check, and scores T for the sweep; the policy server runs it online during collection (`--risk_model`) | A and T logs → model, T's per-step $p$, cross-validation tables |
+| Gates (`intervention/gates.py`) | The firing rule ($\theta$ for $K$ steps), online for collection and replayed on logs for the sweep | per-step score → fire or not |
+| Threshold sweep (`intervention/sweep_thresholds.py`) | Replays T's logged scores over every $\theta$ that matters and each $K$ and picks each gate's operating point; $L_{\text{ACT}}$, detection curves and planning estimates; runs on meow3, next to the risk model | T logs + T's $p$ → $\theta$, $K$, $L_{\text{ACT}}$, detection curves, estimates |
+| Budget cutter (`intervention/cut_budget.py`) | Computes the takeover and rollout budgets from the collection logs; cuts each (method, unit) dataset as a log prefix; refuses a log that ends before its level; writes the counts table; runs on meow3, next to training | collection logs → datasets + counts |
 | Training (`intervention/train_act.py`) | Trains ACT with a fixed sample budget, sampling frames uniformly (so short corrections are not over-weighted) and normalising with unpadded stats from the model's own data | dataset → checkpoint |
+| Training records (`intervention/train_records.py`) | Saves with each checkpoint its loss history, training time, commits and dataset hash; training refuses to resume on other data or settings | training run → `train_log.csv`, `run.json` |
 | Frozen-list builder (`intervention/build_seed_lists.py`) | Builds the frozen seed lists with two expert checks per candidate, no policy server | candidate seeds → test and collection lists |
 | Analysis | Paired tests and confidence intervals, success per unit, detection curves; results into `docs/EXPERIMENTS.md` | eval results + logs → tables and figures |
 

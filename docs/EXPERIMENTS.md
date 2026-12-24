@@ -18,7 +18,7 @@ eval argument `seed = k` starts episodes at 100000 x (1 + k).
 | 400000 and up | 3 | set T (base ACT, expert check on) |
 | 500000 and up | 4 | collection list, frozen: `intervention/seed_lists/<task>_collection.txt` |
 
-Frozen lists are not built yet. Each holds the candidate seeds the expert solved in two separate
+Each frozen list holds the candidate seeds the expert solved in two separate
 checks, one seed per line, in run order; evals and collection run on them with the expert check off.
 
 ## Tasks
@@ -91,4 +91,27 @@ each trained model and its eval.
   # Set T: server (meow1 GPU 0, act env), then client (RoboTwin env)
   CUDA_VISIBLE_DEVICES=0 python intervention/policy_server.py RoboTwin click_bell $CKPT arx_x5 joint 3 18092
   CUDA_VISIBLE_DEVICES=0 python intervention/run_rollouts.py click_bell T $CKPT --port 18092 --rollouts 100
+  ```
+
+- **Disagreement gate's threshold** (sweep on T, meow3, CPU only, commit `ffcaecc`;
+  writes `runs/click_bell/sweep/`):
+  - **$\theta = 1.05$, $K = 20$** (rounded from 1.04975; the same rollouts fire on T and A).
+  - T: fires on 29/31 failures and 1/69 successes. A, not used to choose it: 16/19 and 0/81.
+
+  ```bash
+  python intervention/sweep_thresholds.py click_bell --l_demo 77.1
+  ```
+
+- **Risk gate's model and threshold** (trained on A, swept on T; meow3, CPU only, commit `720423e`;
+  writes `runs/click_bell/risk_model/` and `runs/click_bell/sweep/`):
+  - Model: L2 weight 0.3. Held-out on A, the AUC between rollouts at the same step is 0.88-0.91 from
+    step 0 to 50. Timer check: mean $p$ on successes goes from 0.16 (step 0) to 0.22 (step 50), far
+    below $\theta$.
+  - **$\theta = 0.51$, $K = 19$** (rounded from 0.5057; the same rollouts fire on T).
+  - T: fires on 30/31 failures and 3/69 successes, on 27 of the 30 at step 18, the earliest that
+    $K = 19$ allows: the model mostly recognises hard starting scenes.
+
+  ```bash
+  python intervention/risk_model.py click_bell
+  python intervention/sweep_thresholds.py click_bell --l_demo 77.1
   ```
