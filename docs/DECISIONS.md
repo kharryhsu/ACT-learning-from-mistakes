@@ -166,6 +166,10 @@ $f_m$ the mean expert frames per takeover, failed corrections included
 ([failed-corrections](#failed-corrections)). Frame cuts and more demos do not depend on the levels
 and can train earlier.
 
+- The takeover that crosses $F$ counts only its frames up to $F$ in $r_m$ and $f_m$, so every method
+  has exactly $F$ frames there: $N_{\text{take}}$ and $N_{\text{roll}}$ are the harmonic means of the
+  methods' takeover and rollout counts at $F$, and extending a log never changes them.
+- A log that ends before its level is not cut: a dataset short of its budget would not be comparable.
 - With 20 in every unit a method would get $`20\,f_m`$ frames under takeovers and $`20\,r_m f_m`$ under
   rollouts against $`20\,L_{\text{demo}}`$ under frames; success grows non-linearly with data.
 - Within a unit the frame ratio between methods does not depend on the level, so what is compared

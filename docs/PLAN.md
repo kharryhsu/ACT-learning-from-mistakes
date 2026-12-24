@@ -33,11 +33,10 @@ from the initial state (expert check, frozen lists, more demos). The hook stops 
 - catch `ExpertStop` with `except:` or `except BaseException` (`except Exception` is fine): it would
   run past `step_lim`.
 
-## 2. Build datasets and train
+## 2. Train
 
 | Component | Needs | Does |
 |---|---|---|
-| Budget cutter | collection logs | $N_{\text{take}}$, $N_{\text{roll}}$; `data/cut_<method>_<unit>/` datasets; counts table (`#budget-levels`) |
 | Training records | `train_act.py` | loss terms, kept checkpoints, wall-clock, git and submodule commits, dataset fingerprint |
 
 ## 3. Evaluate and report
