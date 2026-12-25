@@ -25,6 +25,7 @@ from XPolicyLab.policy.ACT.model import Model  # noqa: E402
 from XPolicyLab.utils.process_data import get_action_dim  # noqa: E402
 
 ENSEMBLE_DECAY = 0.01  # ACT's temporal-ensembling weights exp(-0.01 i), detr/act_policy.py
+MAX_TIMESTEPS = 600    # caps ACT's 5000-step ensembling buffer (~2.8 GB less VRAM; covers tasks <= 500 steps)
 
 
 def disagreement(column: torch.Tensor) -> float:
@@ -41,6 +42,13 @@ def disagreement(column: torch.Tensor) -> float:
 class ScoredModel(Model):
     def __init__(self, model_cfg: dict):
         super().__init__(model_cfg)
+        if getattr(self.model, "temporal_agg", False):
+            self.model.max_timesteps = min(self.model.max_timesteps, MAX_TIMESTEPS)
+            if hasattr(self.model, "all_time_actions"):
+                del self.model.all_time_actions
+            self.reset()
+            if self.model.device.type == "cuda":
+                torch.cuda.empty_cache()
         self.features = None
         path = model_cfg.get("risk_model")
         self.risk = risk_model.load(path, model_cfg["ckpt_name"]) if path else None
