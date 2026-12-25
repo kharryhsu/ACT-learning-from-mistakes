@@ -115,3 +115,59 @@ each trained model and its eval.
   python intervention/risk_model.py click_bell
   python intervention/sweep_thresholds.py click_bell --l_demo 77.1
   ```
+
+- **Step 5 collection (partial: `moredemos`, `uniform`, `disagreement`; `risk` pending)**
+  (meow1, commit `e167281`, base checkpoint `demo_clean-click_bell-aloha_agilex-joint-0`, target $F = 1542$ frames; synced all three `runs/click_bell/collect_*` to meow3):
+  - `moredemos` (meow1 GPU 0, no server): `1595` frames, `26` takeovers, `26` rollouts, `0` failed corrections, `0` seeds skipped.
+  - `uniform` (meow1 GPU 3, `L_ACT = 52`): `1552` frames, `35` takeovers, `38` rollouts, `0` failed corrections, `0` seeds skipped.
+  - `disagreement` (meow1 GPU 3, $\theta = 1.05, K = 20$): `1566` frames, `42` takeovers, `200` rollouts, `0` failed corrections, `0` seeds skipped.
+
+  ```bash
+  CKPT=demo_clean-click_bell-aloha_agilex-joint-0
+
+  # moredemos (meow1 GPU 0, RoboTwin env, no policy server)
+  CUDA_VISIBLE_DEVICES=0 python intervention/collect.py click_bell --method moredemos --frames 1542
+
+  # uniform and disagreement: server (meow1 GPU 3, act env), then client (RoboTwin env)
+  CUDA_VISIBLE_DEVICES=3 python intervention/policy_server.py RoboTwin click_bell $CKPT arx_x5 joint 4 18093
+  CUDA_VISIBLE_DEVICES=3 python intervention/collect.py click_bell --method uniform --checkpoint $CKPT --port 18093 --l_act 52 --frames 1542
+  CUDA_VISIBLE_DEVICES=3 python intervention/collect.py click_bell --method disagreement --checkpoint $CKPT --port 18093 --theta 1.05 --K 20 --frames 1542
+  ```
+
+- **Step 6 cuts (`frames` unit)** (meow3, `act-rocm`, CPU only, commit `e167281`; writes `runs/click_bell/cuts.csv` and `data/cut_<method>_frames/click_bell/`):
+  - `cut_moredemos_frames`: `26` rollouts, `26` takeovers (`0` failed), `1542` frames (`0` failed).
+  - `cut_uniform_frames`: `38` rollouts, `35` takeovers (`0` failed), `1542` frames (`0` failed).
+  - `cut_disagreement_frames`: `200` rollouts, `42` takeovers (`0` failed), `1542` frames (`0` failed).
+
+  ```bash
+  python intervention/cut_budget.py click_bell frames --methods moredemos uniform disagreement
+  ```
+
+- **Step 7 training (`frames` unit)** (meow3 GPU 1, `act-rocm`, commit `e167281`, shared recipe `18750` steps; synced `policy_last.ckpt` + `dataset_stats.pkl` to meow1):
+  - `cut_moredemos_frames-click_bell-aloha_agilex-joint-0`: `76` episodes (`5397` frames), final loss `0.0519`.
+  - `cut_uniform_frames-click_bell-aloha_agilex-joint-0`: `85` episodes (`5397` frames), final loss `0.0497`.
+  - `cut_disagreement_frames-click_bell-aloha_agilex-joint-0`: `92` episodes (`5397` frames), final loss `0.0499`.
+
+  ```bash
+  for DS in cut_moredemos_frames cut_uniform_frames cut_disagreement_frames; do
+    (cd XPolicyLab/policy/ACT && bash process_data.sh $DS click_bell aloha_agilex joint)
+    CUDA_VISIBLE_DEVICES=1 python intervention/train_act.py $DS click_bell aloha_agilex joint --steps 18750
+  done
+  ```
+
+- **Step 8 eval (`frames` unit + base)** (meow1 GPU 0, commit `e167281`, first 100 seeds of `intervention/seed_lists/click_bell_test.txt`, `0` skipped):
+
+  | Checkpoint | Success | vs base (`fixed` / `broke`) |
+  |---|---|---|
+  | `demo_clean-click_bell-aloha_agilex-joint-0` (base) | **71/100 (71.0%)** | - |
+  | `cut_uniform_frames-click_bell-aloha_agilex-joint-0` | **84/100 (84.0%)** | +13 (`22` fixed, `9` broke) |
+  | `cut_disagreement_frames-click_bell-aloha_agilex-joint-0` | **90/100 (90.0%)** | +19 (`26` fixed, `7` broke) |
+  | `cut_moredemos_frames-click_bell-aloha_agilex-joint-0` (ref) | **95/100 (95.0%)** | +24 (`24` fixed, `0` broke) |
+
+  ```bash
+  # Per DS in demo_clean cut_moredemos_frames cut_uniform_frames cut_disagreement_frames:
+  CKPT=${DS}-click_bell-aloha_agilex-joint-0
+  # Server (meow1 GPU 0, act env), then client (RoboTwin env)
+  CUDA_VISIBLE_DEVICES=0 python intervention/policy_server.py RoboTwin click_bell $CKPT arx_x5 joint 0 18095
+  CUDA_VISIBLE_DEVICES=0 python intervention/run_rollouts.py click_bell eval $CKPT --port 18095 --rollouts 100
+  ```
