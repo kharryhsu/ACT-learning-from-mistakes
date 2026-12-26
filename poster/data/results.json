@@ -1,0 +1,129 @@
+{
+  "meta": {
+    "group_id": "16",
+    "output_filename": "RPL_group_16.pdf",
+    "title": "Does the Budget Unit Decide the Winner? Evaluating Interactive Imitation Learning on ACT",
+    "authors": "[Author 1], [Author 2], [Author 3]",
+    "affiliation": "Dept. of CSIE, National Taiwan University",
+    "course": "115-1 Robot Perception and Learning  |  Group 16",
+    "qr_url": "https://github.com/kharryhsu/ACT-learning-from-mistakes",
+    "qr_label": "Code & Logs",
+    "logo_path": null
+  },
+  "display": {
+    "show_partial_takeovers": true
+  },
+  "tasks": {
+    "click_bell": {
+      "label": "click_bell",
+      "short_desc": "Short-Horizon Single-Stage (~50–65 steps)",
+      "step_lim": 400,
+      "n_test": 100,
+      "l_demo": 77.1,
+      "f_budget": 1542,
+      "l_act": 52.0,
+      "set_a_success": 81,
+      "set_t_success": 69,
+      "expert_recovery": "18/18 (100%)",
+      "gates": {
+        "disagreement": {
+          "theta": 1.05,
+          "K": 20,
+          "t_caught": 29,
+          "t_fail": 31,
+          "t_fa": 1,
+          "t_succ": 69,
+          "a_caught": 16,
+          "a_fail": 19,
+          "a_fa": 0,
+          "a_succ": 81,
+          "median_step": 51
+        },
+        "risk": {
+          "theta": 0.51,
+          "K": 19,
+          "t_caught": 30,
+          "t_fail": 31,
+          "t_fa": 3,
+          "t_succ": 69,
+          "auc_range": [0.88, 0.91],
+          "timer_check": [0.16, 0.22],
+          "median_step": 18
+        }
+      },
+      "cuts": {
+        "frames": {
+          "moredemos": {"rollouts": 26, "takeovers": 26, "frames": 1542, "failed": 0, "train_eps": 76, "train_frames": 5397},
+          "uniform": {"rollouts": 38, "takeovers": 35, "frames": 1542, "failed": 0, "train_eps": 85, "train_frames": 5397},
+          "disagreement": {"rollouts": 200, "takeovers": 42, "frames": 1542, "failed": 0, "train_eps": 92, "train_frames": 5397}
+        }
+      },
+      "eval": {
+        "base": {"success": 71, "n": 100, "avg_steps": 48.8},
+        "frames": {
+          "uniform": {"success": 84, "n": 100, "avg_steps": 68.3, "fixed": 22, "broke": 9, "p_vs_base": 0.0294},
+          "disagreement": {"success": 90, "n": 100, "avg_steps": 67.5, "fixed": 26, "broke": 7, "p_vs_base": 0.0013},
+          "moredemos": {"success": 95, "n": 100, "avg_steps": 61.3, "fixed": 24, "broke": 0, "p_vs_base": 0.00000012}
+        }
+      },
+      "pairwise_frames": {
+        "uniform_vs_disagreement": {"diff": 6, "discordant": [4, 10], "p": 0.1796},
+        "uniform_vs_moredemos": {"diff": 11, "discordant": [1, 12], "p": 0.0034},
+        "disagreement_vs_moredemos": {"diff": 5, "discordant": [4, 9], "p": 0.2668}
+      }
+    },
+    "place_burger_fries": {
+      "label": "place_burger_fries",
+      "short_desc": "Long-Horizon Dual-Object Multi-Stage (~225 steps)",
+      "step_lim": 500,
+      "n_test": 100,
+      "l_demo": null,
+      "f_budget": null,
+      "l_act": null,
+      "eval": {
+        "base": {"success": 55, "n": 100, "avg_steps": 227.5},
+        "frames": {
+          "uniform": {"success": 60, "n": 100, "avg_steps": 223.3, "fixed": 17, "broke": 12, "p_vs_base": 0.4583},
+          "moredemos": {"success": 65, "n": 100, "avg_steps": 225.7, "fixed": 20, "broke": 10, "p_vs_base": 0.0987},
+          "disagreement": {"success": 70, "n": 100, "avg_steps": 224.6, "fixed": 18, "broke": 3, "p_vs_base": 0.0015},
+          "risk": {"success": 73, "n": 100, "avg_steps": 234.2, "fixed": 23, "broke": 5, "p_vs_base": 0.0009}
+        },
+        "takeovers": {
+          "uniform": {"success": null, "n": 100, "avg_steps": null, "fixed": null, "broke": null, "p_vs_base": null, "partial": {"success": 33, "n": 42}},
+          "disagreement": {"success": null, "n": 100, "avg_steps": null, "fixed": null, "broke": null, "p_vs_base": null},
+          "risk": {"success": null, "n": 100, "avg_steps": null, "fixed": null, "broke": null, "p_vs_base": null}
+        },
+        "rollouts": {
+          "uniform": {"success": null, "n": 100, "avg_steps": null, "fixed": null, "broke": null, "p_vs_base": null},
+          "disagreement": {"success": null, "n": 100, "avg_steps": null, "fixed": null, "broke": null, "p_vs_base": null},
+          "risk": {"success": null, "n": 100, "avg_steps": null, "fixed": null, "broke": null, "p_vs_base": null}
+        }
+      },
+      "pairwise_frames": {
+        "uniform_vs_moredemos": {"diff": 5, "discordant": [10, 15], "p": 0.4244},
+        "uniform_vs_disagreement": {"diff": 10, "discordant": [9, 19], "p": 0.0872},
+        "uniform_vs_risk": {"diff": 13, "discordant": [10, 23], "p": 0.0351},
+        "moredemos_vs_disagreement": {"diff": 5, "discordant": [11, 16], "p": 0.4421},
+        "moredemos_vs_risk": {"diff": 8, "discordant": [16, 24], "p": 0.2682},
+        "disagreement_vs_risk": {"diff": 3, "discordant": [10, 13], "p": 0.6776}
+      },
+      "cuts": {
+        "frames": {
+          "uniform": {"rollouts": null, "takeovers": null, "frames": null, "failed": null},
+          "disagreement": {"rollouts": null, "takeovers": null, "frames": null, "failed": null},
+          "risk": {"rollouts": null, "takeovers": null, "frames": null, "failed": null}
+        },
+        "takeovers": {
+          "uniform": {"rollouts": null, "takeovers": null, "frames": null, "failed": null},
+          "disagreement": {"rollouts": null, "takeovers": null, "frames": null, "failed": null},
+          "risk": {"rollouts": null, "takeovers": null, "frames": null, "failed": null}
+        },
+        "rollouts": {
+          "uniform": {"rollouts": null, "takeovers": null, "frames": null, "failed": null},
+          "disagreement": {"rollouts": null, "takeovers": null, "frames": null, "failed": null},
+          "risk": {"rollouts": null, "takeovers": null, "frames": null, "failed": null}
+        }
+      }
+    }
+  }
+}

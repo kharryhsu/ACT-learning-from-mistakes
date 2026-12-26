@@ -1,0 +1,123 @@
+% Publication-grade vector TikZ system & "Collect Once, Cut Three Ways" pipeline diagram
+% Strict color discipline:
+% - Only Disagreement Gate (cDisagree) and Risk MLP Gate (cRisk) use method colors.
+% - Budget cut bars use dedicated plum accent (cUnit).
+% - All system blocks use neutral Navy/Slate (cNavy / cSlate).
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[
+    x=1cm, y=1cm,
+    >=Stealth,
+    node font=\sffamily,
+    sysbox/.style={
+        rectangle, rounded corners=6pt, draw=#1!85, fill=#1!5,
+        line width=1.35pt, align=center, inner sep=8pt, minimum height=2.25cm
+    },
+    gatebox/.style={
+        rectangle, rounded corners=6pt, draw=#1!90, fill=#1!8,
+        line width=1.55pt, align=center, inner sep=7pt, minimum height=1.65cm
+    },
+    cutbar/.style={
+        rectangle, rounded corners=5pt, draw=cUnit!80, fill=cUnit!8,
+        line width=1.35pt, align=left, inner sep=6.5pt, minimum height=1.18cm
+    },
+    arr/.style={->, line width=1.75pt, color=cNavy},
+    stagehdr/.style={font=\sffamily\bfseries\fontsize{23.5}{27}\selectfont, text=cNavy, anchor=west}
+]
+
+% ===================== STAGE 1: ONLINE GATING & TAKEOVER =====================
+\node[stagehdr] at (0.0, 15.35) {(A) Online Takeover Gating During Base-ACT Rollout};
+
+\draw[rounded corners=8pt, draw=cBorder, fill=cSoft, line width=1.0pt]
+    (-0.4, 8.75) rectangle (45.2, 14.80);
+
+\node[sysbox=cSlate, text width=6.4cm] (obs) at (3.35, 11.78) {%
+    {\fontsize{21}{26}\selectfont\textbf{3 RGB Cams}}\\[1pt]
+    {\fontsize{21}{25}\selectfont\textbf{+ qpos}}\\[3pt]
+    {\fontsize{18}{22}\selectfont\color{muted}\texttt{aloha\_agilex} (14-DOF)}
+};
+
+\node[sysbox=cNavy, text width=7.9cm, right=1.15cm of obs] (act) {%
+    {\fontsize{21.5}{26}\selectfont\textbf{ACT Policy}}\\[3pt]
+    {\fontsize{18.5}{22}\selectfont ResNet-18 + Transformer}\\[2pt]
+    {\fontsize{18}{22}\selectfont Chunk $H = 50$, Temp. Ens.}
+};
+
+\node[gatebox=cDisagree, text width=10.8cm] (gdis) at ($(act.east)+(7.3, 1.48)$) {%
+    {\fontsize{20.5}{24}\selectfont\color{cDisagree}\textbf{Disagreement Gate} \color{muted}(training-free)}\\[2pt]
+    {\fontsize{19}{23}\selectfont $s_t = \sum_i w_i \|(a_i - \bar a_t)/\sigma\|^2$}
+};
+
+\node[gatebox=cRisk, text width=10.8cm] (grisk) at ($(act.east)+(7.3, -1.48)$) {%
+    {\fontsize{20.5}{24}\selectfont\color{cRisk}\textbf{Risk MLP Gate} \color{muted}(trained on Set A)}\\[2pt]
+    {\fontsize{19}{23}\selectfont $p_t = f_\phi(h_t^{\text{dec}},\, t,\, s_t)$}
+};
+
+\node[sysbox=cSlate, text width=5.2cm] (pat) at ($(gdis.east)!0.5!(grisk.east)+(4.35, 0)$) {%
+    {\fontsize{21}{25}\selectfont\textbf{Patience Rule}}\\[3pt]
+    {\fontsize{18.5}{22}\selectfont score $> \theta$}\\[1pt]
+    {\fontsize{18.5}{22}\selectfont for $K$ steps}
+};
+
+\node[sysbox=cNavy, text width=6.6cm, right=1.2cm of pat] (exp) {%
+    {\fontsize{21}{25}\selectfont\textbf{Stage-Aware Expert}}\\[3pt]
+    {\fontsize{18.5}{22}\selectfont Finishes episode}\\[1pt]
+    {\fontsize{18}{21}\selectfont\color{muted}(no hand-back)}
+};
+
+\draw[arr] (obs.east) -- (act.west);
+\draw[arr, color=cDisagree] (act.east) -- ++(0.75,0) |- (gdis.west);
+\draw[arr, color=cRisk] (act.east) -- ++(0.75,0) |- (grisk.west);
+\draw[arr, color=cDisagree] (gdis.east) -| ++(0.65,0) |- ([yshift=6pt]pat.west);
+\draw[arr, color=cRisk] (grisk.east) -| ++(0.65,0) |- ([yshift=-6pt]pat.west);
+\draw[arr] (pat.east) -- (exp.west);
+
+% ===================== STAGE 2: COLLECT ONCE, CUT THREE WAYS =====================
+\node[stagehdr] at (10.9, 7.72) {(B) ``Collect Once, Cut Three Ways'' Budget Protocol};
+
+\draw[rounded corners=8pt, draw=cBorder, fill=cSoft, line width=1.0pt]
+    (-0.4, 0.25) rectangle (45.2, 7.25);
+
+\node[sysbox=cNavy, text width=8.6cm, minimum height=5.5cm] (log) at (4.5, 3.75) {%
+    {\fontsize{22}{26}\selectfont\textbf{Shared Frozen Log}}\\[4pt]
+    {\fontsize{18.5}{22}\selectfont 1 collection pass / method}\\[2pt]
+    {\fontsize{18.5}{22}\selectfont on \texttt{500k+} frozen seeds}\\[6pt]
+    {\fontsize{17.5}{21}\selectfont\color{muted}Failed corrections count in}\\
+    {\fontsize{17.5}{21}\selectfont\color{muted}budget, excluded from train}
+};
+
+\node[cutbar, text width=22.4cm, anchor=west] (cF) at (11.1, 5.75) {%
+    {\fontsize{19.5}{23}\selectfont\color{cUnit}\textbf{Frames ($F = 20\,L_{\text{demo}}$):}}
+    {\fontsize{18}{22}\selectfont Equal teleop time (clip crossing takeover at $F$)}
+};
+
+\node[cutbar, text width=22.4cm, anchor=west] (cT) at (11.1, 3.75) {%
+    {\fontsize{19.5}{23}\selectfont\color{cUnit}\textbf{Takeovers ($N_{\text{take}}$):}}
+    {\fontsize{18}{22}\selectfont Equal interruptions $\Rightarrow$ early triggers get more frames}
+};
+
+\node[cutbar, text width=22.4cm, anchor=west] (cR) at (11.1, 1.75) {%
+    {\fontsize{19.5}{23}\selectfont\color{cUnit}\textbf{Rollouts ($N_{\text{roll}}$):}}
+    {\fontsize{18}{22}\selectfont Equal robot time $\Rightarrow$ frequent triggers get more frames}
+};
+
+\node[sysbox=cNavy, text width=8.2cm, minimum height=5.5cm, anchor=west] (train) at (35.8, 3.75) {%
+    {\fontsize{22}{26}\selectfont\textbf{Retrain ACT}}\\[4pt]
+    {\fontsize{18.5}{22}\selectfont 50 base + valid corr.}\\[2pt]
+    {\fontsize{18.5}{22}\selectfont Frame-uniform sampler}\\[2pt]
+    {\fontsize{18.5}{22}\selectfont 18,750 steps (seed 0)}\\[5pt]
+    {\fontsize{18.5}{22}\selectfont\color{cNavy}\textbf{Eval: 100 paired seeds}}
+};
+
+\draw[arr] (log.east) -- ++(0.85,0) |- (cF.west);
+\draw[arr] (log.east) -- (cT.west);
+\draw[arr] (log.east) -- ++(0.85,0) |- (cR.west);
+
+\draw[arr] (cF.east) -- ++(0.85,0) |- ([yshift=15pt]train.west);
+\draw[arr] (cT.east) -- (train.west);
+\draw[arr] (cR.east) -- ++(0.85,0) |- ([yshift=-15pt]train.west);
+
+\draw[arr, dashed, line width=1.8pt, color=cSlate]
+    (exp.south) -- (exp.south |- 0, 8.28) -- (log.north |- 0, 8.28) -- (log.north);
+
+\end{tikzpicture}%
+}

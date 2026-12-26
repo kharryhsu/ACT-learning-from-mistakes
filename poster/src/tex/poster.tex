@@ -1,0 +1,356 @@
+%!TEX TS-program = xelatex
+\RequirePackage{fix-cm}
+\PassOptionsToPackage{table}{xcolor}
+\documentclass[10pt]{article}
+
+% ===================== PAGE GEOMETRY: EXACT A0 PORTRAIT =====================
+\usepackage[
+    paperwidth=841mm,
+    paperheight=1189mm,
+    left=20mm,
+    right=20mm,
+    top=18mm,
+    bottom=16mm
+]{geometry}
+
+% ===================== FONTS & ENCODING =====================
+\usepackage{fontspec}
+\setmainfont{Noto Sans}[
+    BoldFont = Noto Sans Bold,
+    ItalicFont = Noto Sans Italic,
+    BoldItalicFont = Noto Sans Bold Italic
+]
+\setsansfont{Noto Sans}[
+    BoldFont = Noto Sans Bold,
+    ItalicFont = Noto Sans Italic,
+    BoldItalicFont = Noto Sans Bold Italic
+]
+\setmonofont{DejaVu Sans Mono}[Scale=0.88]
+\renewcommand{\familydefault}{\sfdefault}
+
+\usepackage{amsmath, amssymb}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, shapes.geometric, calc}
+\usepackage[most]{tcolorbox}
+\usepackage{qrcode}
+\usepackage{enumitem}
+\usepackage{calc}
+
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0pt}
+
+% ===================== STRICT NON-OVERLAPPING COLOR SYSTEM =====================
+% Structural UI & typography
+\definecolor{cNavy}{HTML}{13294B}
+\definecolor{cSlate}{HTML}{334155}
+\definecolor{cHeaderBg}{HTML}{EEF3F9}
+\definecolor{cInk}{HTML}{111827}
+\definecolor{muted}{HTML}{526071}
+\definecolor{cSoft}{HTML}{F7F9FC}
+\definecolor{cSpotlight}{HTML}{F7FAFD}
+\definecolor{cRowTint}{HTML}{F1F5F9}
+\definecolor{cBorder}{HTML}{D6DFE9}
+% Dedicated budget-unit accent (Frames / Takeovers / Rollouts only)
+\definecolor{cUnit}{HTML}{5B4B8A}
+% 5 exclusive method colors (used ONLY for these 5 methods)
+\definecolor{cBase}{HTML}{64748B}
+\definecolor{cMoreDemos}{HTML}{1F8A70}
+\definecolor{cUniform}{HTML}{D48806}
+\definecolor{cDisagree}{HTML}{2B5EA7}
+\definecolor{cRisk}{HTML}{C0392B}
+
+% ===================== AUTO-GENERATED METADATA =====================
+\input{.build/tables/poster_vars.tex}
+
+% ===================== TYPOGRAPHY MACROS (SLIDE 3 SPEC) =====================
+% Poster title: 72 pt | Section titles: 48-60 pt | Body text: 34-40 pt
+\newcommand{\TitleFont}{\fontsize{72}{80}\selectfont\bfseries\addfontfeatures{LetterSpace=-1.8}}
+\newcommand{\SecFont}{\fontsize{48}{52}\selectfont\bfseries}
+\newcommand{\SubSecFont}{\fontsize{35}{40}\selectfont\bfseries}
+\newcommand{\BodyFont}{\fontsize{34}{41}\selectfont}
+\newcommand{\CompactBody}{\fontsize{30.5}{37}\selectfont}
+
+% ===================== OPEN EDITORIAL SECTION STYLES =====================
+\tcbset{
+    postersec/.style={
+        enhanced,
+        colback=white,
+        colframe=cBorder,
+        coltitle=cNavy,
+        colbacktitle=cHeaderBg,
+        borderline north={1.4mm}{0mm}{cNavy},
+        arc=2.5mm,
+        boxrule=0.55mm,
+        toptitle=3.5mm,
+        bottomtitle=3.2mm,
+        lefttitle=6mm,
+        left=6mm,
+        right=6mm,
+        top=4.5mm,
+        bottom=4.5mm,
+        fonttitle=\SecFont,
+        titlerule=0.4mm,
+        titlerule style={cBorder}
+    },
+    spotlight/.style={
+        enhanced,
+        colback=cSpotlight,
+        colframe=cNavy!45,
+        coltitle=white,
+        colbacktitle=cNavy,
+        arc=2.5mm,
+        boxrule=0.85mm,
+        toptitle=4mm,
+        bottomtitle=4mm,
+        lefttitle=6.5mm,
+        left=6mm,
+        right=6mm,
+        top=4.5mm,
+        bottom=4.5mm,
+        fonttitle=\SecFont
+    },
+    unitpill/.style={
+        enhanced,
+        nobeforeafter,
+        tcbox raise base,
+        colback=cUnit!7,
+        colframe=cUnit!75,
+        boxrule=0.55mm,
+        arc=2mm,
+        left=4mm,
+        right=4mm,
+        top=2mm,
+        bottom=2mm
+    }
+}
+
+\color{cInk}
+
+\begin{document}
+
+% ==============================================================================
+% BAND 1: CLEAN ACADEMIC HEADER BANNER
+% ==============================================================================
+\begin{tcolorbox}[
+    enhanced,
+    colback=cNavy,
+    colframe=cNavy,
+    borderline south={2.0mm}{0mm}{cSlate!55!white},
+    arc=3mm,
+    boxrule=0mm,
+    left=6mm, right=6mm, top=6.5mm, bottom=7.5mm
+]
+\begin{minipage}[c]{0.104\linewidth}
+    \centering
+    \ifx\PosterLogoPath\empty
+        \begin{tcolorbox}[
+            enhanced, colback=white, colframe=white,
+            arc=2.5mm, left=1.5mm, right=1.5mm, top=4.5mm, bottom=4.5mm,
+            halign=center, width=78mm
+        ]
+            {\fontsize{44}{46}\selectfont\bfseries\color{cNavy} NTU}\\[2mm]
+            {\fontsize{31}{33}\selectfont\bfseries\color{cSlate} CSIE}\\[2.5mm]
+            {\fontsize{19}{22}\selectfont\bfseries\color{muted} RPL 115-1}
+        \end{tcolorbox}
+    \else
+        \includegraphics[width=78mm, height=78mm, keepaspectratio]{\PosterLogoPath}
+    \fi
+\end{minipage}%
+\hfill
+\begin{minipage}[c]{0.778\linewidth}
+    \centering
+    {\color{white}\TitleFont \PosterTitle\par}
+    \vspace{5mm}
+    {\color{white!96}\fontsize{35}{40}\selectfont\bfseries \PosterAuthors\par}
+    \vspace{2.5mm}
+    {\color{white!82}\fontsize{27}{32}\selectfont \PosterAffiliation \quad$\bullet$\quad \PosterCourse\par}
+\end{minipage}%
+\hfill
+\begin{minipage}[c]{0.104\linewidth}
+    \centering
+    \begin{tcolorbox}[
+        enhanced, colback=white, colframe=white,
+        arc=2.5mm, left=2mm, right=2mm, top=2.5mm, bottom=2mm,
+        halign=center, width=78mm
+    ]
+        \qrcode[height=55mm]{\PosterQrUrl}\\[1.5mm]
+        {\fontsize{20}{23}\selectfont\bfseries\color{cNavy} \PosterQrLabel}
+    \end{tcolorbox}
+\end{minipage}
+\end{tcolorbox}
+
+\vspace{8.5mm}
+
+% ==============================================================================
+% BAND 2: UNIFIED EXECUTIVE SUMMARY STRIP (NEUTRAL NUMERALS, EXCLUSIVE METHOD COLORS)
+% ==============================================================================
+\begin{tcolorbox}[
+    enhanced,
+    colback=cSoft,
+    colframe=cBorder,
+    borderline west={2.4mm}{0mm}{cNavy},
+    arc=2.5mm,
+    boxrule=0.55mm,
+    left=6mm, right=6mm, top=4.5mm, bottom=4.5mm
+]
+\begin{minipage}[t]{0.312\linewidth}
+    \raggedright
+    {\fontsize{26}{30}\selectfont\bfseries\color{muted} 01\;\;}%
+    {\fontsize{31}{36}\selectfont\bfseries\color{cNavy} Task Structure Changes Winner}\\[2.2mm]
+    {\CompactBody At equal frames, \textcolor{cMoreDemos}{\textbf{More Demos (95\%)}} wins short \texttt{click\_bell} (\textbf{0 broke}), while \textcolor{cRisk}{\textbf{Risk (73\%)}} and \textcolor{cDisagree}{\textbf{Disagreement (70\%)}} beat it on longer multi-stage \texttt{place\_burger\_fries}.}
+\end{minipage}%
+\hfill
+{\color{cBorder}\rule[-46mm]{0.55mm}{53mm}}%
+\hfill
+\begin{minipage}[t]{0.312\linewidth}
+    \raggedright
+    {\fontsize{26}{30}\selectfont\bfseries\color{muted} 02\;\;}%
+    {\fontsize{31}{36}\selectfont\bfseries\color{cNavy} Trigger Timing Matters}\\[2.2mm]
+    {\CompactBody Choosing \textit{when} to take over outperforms random \textcolor{cUniform}{\textbf{Uniform}} on \textbf{both} tasks ($+6$ to $+13$ pts; $p = 0.035$ on \texttt{burger}) and reduces regressions (\textbf{3–5} vs.\ 10–12 broke).}
+\end{minipage}%
+\hfill
+{\color{cBorder}\rule[-46mm]{0.55mm}{53mm}}%
+\hfill
+\begin{minipage}[t]{0.312\linewidth}
+    \raggedright
+    {\fontsize{26}{30}\selectfont\bfseries\color{muted} 03\;\;}%
+    {\fontsize{31}{36}\selectfont\bfseries\color{cNavy} Budget Units Shift Volume}\\[2.2mm]
+    {\CompactBody Late-firing \textcolor{cDisagree}{\textbf{Disagreement}} takes \textbf{7.7$\times$} more rollouts than \textcolor{cMoreDemos}{\textbf{More Demos}} (200 vs.\ 26) to collect $F = 1542$ frames, so changing the budget unit shifts frames per method.}
+\end{minipage}
+\end{tcolorbox}
+
+\vspace{9mm}
+
+% ==============================================================================
+% BAND 3: UPPER 2-COLUMN BAND (1. MOTIVATION & TASKS  |  2. METHOD & PIPELINE)
+% ==============================================================================
+\begin{minipage}[t]{0.465\linewidth}
+\begin{tcolorbox}[postersec, title={1.\;Motivation \& Research Questions}, equal height group=upperband]
+    {\raggedright\BodyFont
+    Behavior cloning (ACT) drifts into unseen states under compounding errors. Interactive imitation learning (IIL) adds expert takeovers, but prior papers evaluate under \textbf{different expert budget units}:
+    \par}
+
+    \vspace{4mm}
+    \noindent
+    \tcbox[unitpill]{{\fontsize{25}{29}\selectfont\bfseries\color{cUnit} Frames}\;{\fontsize{23}{27}\selectfont(Teleop)}}%
+    \hfill
+    \tcbox[unitpill]{{\fontsize{25}{29}\selectfont\bfseries\color{cUnit} Takeovers}\;{\fontsize{23}{27}\selectfont(Interrupts)}}%
+    \hfill
+    \tcbox[unitpill]{{\fontsize{25}{29}\selectfont\bfseries\color{cUnit} Rollouts}\;{\fontsize{23}{27}\selectfont(Robot Time)}}
+
+    \vspace{4.5mm}
+    \begin{tcolorbox}[enhanced, colback=cSoft, colframe=cBorder, borderline west={1.8mm}{0mm}{cNavy}, boxrule=0.45mm, arc=2mm, left=4.5mm, right=4.5mm, top=3.2mm, bottom=3.2mm]
+        {\raggedright\BodyFont
+        \textbf{\color{cNavy}RQ1 (Budget Unit):} Does gate ranking change across \textcolor{cUnit}{\textbf{frames}}, \textcolor{cUnit}{\textbf{takeovers}}, and \textcolor{cUnit}{\textbf{rollouts}}?\\[2.5mm]
+        \textbf{\color{cNavy}RQ2 (Interaction vs.\ Offline):} At equal frames, when do expert takeovers outperform \textbf{extra offline demos}?
+        \par}
+    \end{tcolorbox}
+
+    \vspace{4mm}
+    {\SubSecFont\color{cNavy} Dual-Arm RoboTwin 2.0 Tasks (\texttt{aloha\_agilex})}\\[2.2mm]
+    \includegraphics[width=\linewidth]{.build/figures/fig_tasks_qualitative.pdf}
+
+    \vspace{2.5mm}
+    {\raggedright\fontsize{24}{30}\selectfont\color{muted}
+    \textbf{\color{cNavy}Shared Setup:} ACT (ResNet-18, chunk $H = 50$, 50 base demos), frame-uniform sampling, unpadded norm stats, 18,750 steps from scratch.
+    \par}
+\end{tcolorbox}
+\end{minipage}%
+\hfill
+\begin{minipage}[t]{0.517\linewidth}
+\begin{tcolorbox}[postersec, title={2.\;Method \& Collect-Once Protocol}, equal height group=upperband]
+    \input{src/tex/fig_pipeline.tex}
+
+    \vspace{4mm}
+    \centering
+    \input{.build/tables/tab_methods.tex}
+
+    \vspace{4mm}
+    \begin{tcolorbox}[enhanced, colback=cSoft, colframe=cBorder, boxrule=0.45mm, arc=2mm, left=4.5mm, right=4.5mm, top=3mm, bottom=3mm]
+        {\raggedright\fontsize{25}{31.5}\selectfont
+        \textbf{\color{cNavy}Equalized Budgets:} $F = 20\,L_{\text{demo}}$, $N_{\text{take}} = \text{round}(F/\overline{f_m})$, and $N_{\text{roll}} = \text{round}(F/\overline{r_m f_m})$ match \textit{average} frames across units.
+        \textbf{\color{cNavy}Zero Leakage:} 5 disjoint seed blocks (Base $< 100\text{k}$, Test $100\text{k}+$, A $300\text{k}+$, T $400\text{k}+$, Collect $500\text{k}+$).
+        \par}
+    \end{tcolorbox}
+\end{tcolorbox}
+\end{minipage}
+
+\vspace{9.5mm}
+
+% ==============================================================================
+% BAND 4: CENTER-STAGE MAIN RESULTS SPOTLIGHT (PROMINENT VISUAL CENTER)
+% ==============================================================================
+\begin{tcolorbox}[spotlight, title={3.\;Main Experimental Results (100 Paired Frozen Test Seeds per Model)}]
+    \begin{minipage}[t]{0.490\linewidth}
+        {\SubSecFont\color{cNavy} (A) RQ2: Takeovers vs.\ Offline Demos (Frames Unit)}\\[2.2mm]
+        \includegraphics[width=\linewidth]{.build/figures/fig_frames_comparison.pdf}
+
+        \vspace{2.5mm}
+        \centering
+        \input{.build/tables/tab_frames_summary.tex}
+    \end{minipage}%
+    \hfill
+    \begin{minipage}[t]{0.490\linewidth}
+        {\SubSecFont\color{cNavy} (B) RQ1: Budget-Unit Ranking (\texttt{place\_burger\_fries})}\\[2.2mm]
+        \includegraphics[width=\linewidth]{.build/figures/fig_budget_units.pdf}
+
+        \vspace{3mm}
+        \centering
+        \input{.build/tables/tab_budget_cuts.tex}
+
+        \vspace{4mm}
+        \begin{tcolorbox}[enhanced, colback=white, colframe=cBorder, borderline west={2mm}{0mm}{cUnit}, boxrule=0.45mm, arc=2mm, left=4.5mm, right=4mm, top=3mm, bottom=3mm]
+            {\raggedright\fontsize{25.5}{32}\selectfont
+            \textbf{\color{cNavy}Why budget units can change rankings:} Under \textcolor{cUnit}{\textbf{Takeovers}}, early triggers receive more frames per takeover; under \textcolor{cUnit}{\textbf{Rollouts}}, frequent triggers receive more frames per rollout. Partial signal: \texttt{uniform\_takeovers} is at \textcolor{cUniform}{\textbf{33/42 (78.6\%)}} compared to 60\% under frames.
+            \par}
+        \end{tcolorbox}
+    \end{minipage}
+\end{tcolorbox}
+
+\vspace{9.5mm}
+
+% ==============================================================================
+% BAND 5: BOTTOM 2-COLUMN BAND (4. DIAGNOSTICS  |  5. CONCLUSIONS & LIMITATIONS)
+% ==============================================================================
+\begin{minipage}[t]{0.555\linewidth}
+\begin{tcolorbox}[postersec, title={4.\;Gate Mechanism \& Rollout Diagnostics}, equal height group=lowerband]
+    \includegraphics[width=\linewidth]{.build/figures/fig_mechanism_diagnostics.pdf}
+
+    \vspace{2.5mm}
+    {\raggedright\CompactBody
+    \textbf{\color{cNavy}Trigger behavior:} On \texttt{click\_bell} Set T, \textcolor{cRisk}{\textbf{Risk MLP}} triggers at step \textbf{18} on hard initial scenes (earliest for $K = 19$, AUC 0.88–0.91). Training-free \textcolor{cDisagree}{\textbf{Disagreement}} waits until step \textbf{51} when chunks diverge, keeping FA at 1.4\% while requiring \textbf{200 rollouts} to collect $F = 1542$.
+    \par}
+\end{tcolorbox}
+\end{minipage}%
+\hfill
+\begin{minipage}[t]{0.427\linewidth}
+\begin{tcolorbox}[postersec, title={5.\;Conclusions \& Limitations}, equal height group=lowerband]
+    {\raggedright\CompactBody
+    \begin{itemize}[leftmargin=1.0em, itemsep=2.2mm, topsep=0pt]
+        \item \textbf{\color{cNavy}Pick collection by failure mode:} Extra offline demos work best for short initial-coverage gaps; targeted gates (\textcolor{cRisk}{\textbf{Risk}}/\textcolor{cDisagree}{\textbf{Disagreement}}) win on multi-stage drift.
+        \item \textbf{\color{cNavy}Training-free gating is competitive:} \textcolor{cDisagree}{\textbf{Disagreement}} stays within 3 pts of \textcolor{cRisk}{\textbf{Risk}} without failure labels.
+        \item \textbf{\color{cNavy}Report all three costs:} Always list \textcolor{cUnit}{\textbf{frames}}, \textcolor{cUnit}{\textbf{takeovers}}, and \textcolor{cUnit}{\textbf{rollouts}} alongside success rates.
+    \end{itemize}
+    }
+
+    \vspace{2.5mm}
+    \begin{tcolorbox}[enhanced, colback=cSoft, colframe=cBorder, boxrule=0.45mm, arc=2mm, left=4mm, right=4mm, top=2.5mm, bottom=2.5mm]
+        {\raggedright\fontsize{22.5}{28}\selectfont
+        \textbf{\color{cNavy}Limitations:} $n = 100$ paired seeds ($\pm 8$–$9$ pt 95\% CI; 3–8 pt pairwise gaps n.s.); 1 round at $20\,L_{\text{demo}}$, seed 0; ACT with scripted stage-aware experts; \texttt{click\_bell} stopped after \texttt{frames} to prioritize Task 2.
+        \par}
+    \end{tcolorbox}
+
+    \vspace{2.5mm}
+    {\raggedright\fontsize{20}{25}\selectfont\color{muted}
+    \textbf{\color{cNavy}References:}
+    HG-DAgger (Kelly+ 2019); ThriftyDAgger (Hoque+ CoRL'21); IWR (Mandlekar+ 2020); Sirius (Liu+ 2022); STAC (Agia+ CoRL'24); SAFE (Gu+ NeurIPS'25); Foster+ (2024); Li \& Zhang (NeurIPS'25); ACT (Zhao+ RSS'23); RoboTwin 2.0.
+    \par}
+\end{tcolorbox}
+\end{minipage}
+
+\end{document}
