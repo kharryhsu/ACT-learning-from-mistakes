@@ -42,17 +42,6 @@ def _in_contact_with_links(env, actor_name: str, link_names: set[str]) -> bool:
     return False
 
 
-def _is_gripped(env, actor, arm_tag: str) -> bool:
-    """True if both fingers press on `actor`; contacts without an impulse are only near misses."""
-    joints = env.robot.left_gripper if arm_tag == "left" else env.robot.right_gripper
-    pressing = set()
-    for contact in env.scene.get_contacts():
-        names = [body.entity.name for body in contact.bodies]
-        if actor.get_name() in names and any(np.linalg.norm(p.impulse) > 0 for p in contact.points):
-            pressing.update(names)
-    return all(joint[0].child_link.get_name() in pressing for joint in joints)
-
-
 def _is_gripper_open(env, arm_tag: str) -> bool:
     return bool(env.is_left_gripper_open() if arm_tag == "left" else env.is_right_gripper_open())
 
@@ -141,15 +130,12 @@ def _place_single(env, actor, arm: ArmTag, tray_fp_id: int, other_back: ArmTag |
 
     held = is_object_held_by(env, actor, arm_str)
     if held and not is_object_lifted(env, actor):
-        # A gripper closed beside the object also looks held: carry it only if both fingers grip it
-        # and it rises with the gripper.
-        held = _is_gripped(env, actor, arm_str)
-        if held:
-            z = float(actor.get_pose().p[2])
-            _safe_move(env, _safe_call(env, env.move_by_displacement, arm_tag=arm, z=0.08))
-            if not env.plan_success:
-                return
-            held = float(actor.get_pose().p[2]) - z >= MIN_RISE
+        z = float(actor.get_pose().p[2])
+        _safe_move(env, _safe_call(env, env.move_by_displacement, arm_tag=arm, z=0.08))
+        if not env.plan_success:
+            return
+        # A gripper closed beside the object, or still closing on it, also looks held.
+        held = float(actor.get_pose().p[2]) - z >= MIN_RISE
     if not held:
         if not _is_gripper_open(env, arm_str):
             _safe_move(env, env.open_gripper(arm_tag=arm))
