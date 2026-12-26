@@ -17,6 +17,7 @@ PLACE_DIST_THRESH = 0.07   # slightly tighter than check_success's 0.08
 PLACE_MAX_Z = 0.85         # table is ~0.74; above 0.85 means hovering, not resting on tray
 LIFT_Z_OFFSET = 0.08       # height above table_z (~0.74) considered lifted enough to clear tray
 HELD_TCP_DIST = 0.085      # max distance from TCP to object center when held
+MIN_RISE = 0.04            # an object that rises less than this in an 0.08 lift was not held
 
 
 def _gripper_link_names(env, arm_tag: str) -> set[str]:
@@ -127,10 +128,15 @@ def _place_single(env, actor, arm: ArmTag, tray_fp_id: int, other_back: ArmTag |
     arm_str = str(arm)
     target_pose = env.tray.get_functional_point(tray_fp_id)
 
-    if is_object_held_by(env, actor, arm_str):
-        if not is_object_lifted(env, actor):
-            _safe_move(env, _safe_call(env, env.move_by_displacement, arm_tag=arm, z=0.08))
-    else:
+    held = is_object_held_by(env, actor, arm_str)
+    if held and not is_object_lifted(env, actor):
+        z = float(actor.get_pose().p[2])
+        _safe_move(env, _safe_call(env, env.move_by_displacement, arm_tag=arm, z=0.08))
+        if not env.plan_success:
+            return
+        # A gripper closed beside the object, or still closing on it, also looks held.
+        held = float(actor.get_pose().p[2]) - z >= MIN_RISE
+    if not held:
         if not _is_gripper_open(env, arm_str):
             _safe_move(env, env.open_gripper(arm_tag=arm))
         grasp_act = _safe_call(env, env.grasp_actor, actor, arm_tag=arm, pre_grasp_dis=0.1)
