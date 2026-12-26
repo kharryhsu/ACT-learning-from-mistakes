@@ -42,9 +42,10 @@ class Tray:
 
 
 class FakeEnv:
-    """Both grippers are closed at their objects; `gripped` says which objects really move along."""
+    """Both grippers are closed at their objects; `gripped` says which objects really move along, and
+    `pressed` which fingers press on an object they do not grip."""
 
-    def __init__(self, gripped, plan_fails_at=None):
+    def __init__(self, gripped, plan_fails_at=None, pressed=()):
         self.hamburg = Item("burger", [-0.28, -0.1, TABLE_Z])
         self.frenchfries = Item("fries", [0.25, -0.1, TABLE_Z])
         self.tray, self.plan_success, self.plan_fails_at = Tray(), True, plan_fails_at
@@ -52,10 +53,27 @@ class FakeEnv:
         self.open = {"left": False, "right": False}
         self.holds = {"left": self.hamburg if "burger" in gripped else None,
                       "right": self.frenchfries if "fries" in gripped else None}
+        self.pressed = pressed
         self.robot = SimpleNamespace(
-            get_left_tcp_pose=lambda: self.tcp["left"], get_right_tcp_pose=lambda: self.tcp["right"])
-        self.scene = SimpleNamespace(get_contacts=lambda: [])
+            get_left_tcp_pose=lambda: self.tcp["left"], get_right_tcp_pose=lambda: self.tcp["right"],
+            left_gripper=self.joints("left"), right_gripper=self.joints("right"))
+        self.scene = SimpleNamespace(get_contacts=self.contacts)
         self.calls = []
+
+    @staticmethod
+    def joints(arm):
+        return [(SimpleNamespace(child_link=SimpleNamespace(get_name=lambda n=f"{arm}{i}": n)), 1.0, 0.0)
+                for i in (7, 8)]
+
+    def contacts(self):
+        """Fingers near an object are listed too, without an impulse, as SAPIEN does."""
+        def contact(finger, item, impulse):
+            return SimpleNamespace(
+                bodies=[SimpleNamespace(entity=SimpleNamespace(name=n)) for n in (finger, item.name)],
+                points=[SimpleNamespace(impulse=np.array([0.0, impulse, 0.0]))])
+        return [contact(f"{arm}{i}", item, 0.1 if self.holds[arm] is item or f"{arm}{i}" in self.pressed
+                        else 0.0)
+                for arm, item in (("left", self.hamburg), ("right", self.frenchfries)) for i in (7, 8)]
 
     def is_left_gripper_open(self):
         return self.open["left"]
@@ -113,12 +131,28 @@ class FakeEnv:
         self.tcp[arm] = to
 
 
-def test_regrasps_an_object_that_stays_on_the_table() -> None:
+def left_moves(env) -> list[str]:
+    return [what for arm, what in env.calls if arm == "left"]
+
+
+def test_regrasps_a_missed_object_without_lifting_first() -> None:
     env = FakeEnv(gripped=["fries"])
     takeover(env)
-    left = [what for arm, what in env.calls if arm == "left"]
     assert env.check_success(), env.calls
-    assert left[:4] == ["lift", "open", "grasp", "lift"], left
+    assert left_moves(env)[:3] == ["open", "grasp", "lift"], env.calls
+
+
+def test_one_finger_pressing_is_no_grasp() -> None:
+    env = FakeEnv(gripped=["fries"], pressed=["left7"])
+    takeover(env)
+    assert left_moves(env)[:3] == ["open", "grasp", "lift"], env.calls
+
+
+def test_regrasps_when_both_fingers_press_but_the_object_stays_down() -> None:
+    env = FakeEnv(gripped=["fries"], pressed=["left7", "left8"])
+    takeover(env)
+    assert env.check_success(), env.calls
+    assert left_moves(env)[:4] == ["lift", "open", "grasp", "lift"], env.calls
 
 
 def test_regrasps_the_second_object_too() -> None:
@@ -137,7 +171,7 @@ def test_a_held_object_is_carried_on_as_before() -> None:
 
 
 def test_a_failed_plan_is_left_for_the_hook() -> None:
-    env = FakeEnv(gripped=["fries"], plan_fails_at=("left", "lift"))
+    env = FakeEnv(gripped=["burger", "fries"], plan_fails_at=("left", "lift"))
     takeover(env)
     assert not env.plan_success and env.calls == [("left", "lift")], env.calls
 
