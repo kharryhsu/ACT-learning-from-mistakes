@@ -171,3 +171,50 @@ each trained model and its eval.
   CUDA_VISIBLE_DEVICES=0 python intervention/policy_server.py RoboTwin click_bell $CKPT arx_x5 joint 0 18095
   CUDA_VISIBLE_DEVICES=0 python intervention/run_rollouts.py click_bell eval $CKPT --port 18095 --rollouts 100
   ```
+
+## place_burger_fries
+
+- **Expert grip bug and the redone rollouts** (2026-12-26):
+  - **The bug:** the expert took a gripper closed beside an object for one holding it, skipped the grasp and
+    carried nothing to the tray. 10 of the 15 failed takeovers in the original collections hit it, 8 of them the
+    risk gate's.
+  - **The fix** (`47af971`): after the 8 cm lift, grasp again if the object rose less than 4 cm. A missed grasp
+    costs about 14 frames of empty lift, and these frames are in the corrections.
+  - **Tested** by replaying 16 logged takeovers on collection seeds, not on the task-selection block as
+    `docs/DECISIONS.md#expert-quality` asks: held or missed was told apart correctly in all 16.
+  - **Every failed takeover in the original collections** (commit `9a1a513`, meow2). More demos had none:
+
+    | Seed | Method | Trigger step | Cause of the failure | Redone |
+    |---|---|---|---|---|
+    | 500002 | risk | 79 | grip bug | success, 259 frames |
+    | 500005 | risk | 78 | grip bug | success, 261 frames |
+    | 500007 | risk | 77 | grip bug; ACT had also tipped the burger on its side | failed again: no plan, 36 frames |
+    | 500019 | risk | 73 | grip bug | success, 249 frames |
+    | 500027 | risk | 78 | grip bug | success, 251 frames |
+    | 500044 | risk | 72 | grip bug | success, 262 frames |
+    | 500051 | risk | 85 | grip bug | success, 251 frames |
+    | 500062 | risk | 79 | grip bug | success, 258 frames |
+    | 500047 | uniform | 57 | grip bug | success, 302 frames |
+    | 500048 | uniform | 55 | grip bug | success, 345 frames |
+    | 500007 | uniform | 225 | ACT had turned the burger upside down: no plan | no |
+    | 500007 | disagreement | 181 | ACT had turned the burger upside down: no plan | no |
+    | 500011 | risk | 81 | ACT had knocked the burger off the table: no plan | no |
+    | 500011 | disagreement | 195 | ACT had knocked the burger off the table: no plan | no |
+    | 500032 | uniform | 174 | burger thrown on release (below) | no |
+
+  - **Not fixed, burger off the table or upside down:** the expert has no plan from these states. They are
+    real failures of the takeover, so they stay in the logs.
+  - **Not fixed, burger thrown on release:** as the fingers let go, the burger sometimes shoots up. The likely
+    cause is a contact error in the physics engine: in a CPU-only replay of the release, it reported a finger
+    13-15 mm inside the burger one 4 ms step after the two were just touching. Contacts were not logged in the
+    real runs, which show the same timing. In the uniform and risk recordings and the replays it happened only
+    with burger model 2 (6 of 17 releases), on meow1 and meow2. Changing the physics or the release would make
+    new data differ from the old.
+  - **Redone** on meow1, once per row, with the original settings, and each result stands. Only these 10 rows
+    changed: their `commit` is `47af971`. The original logs are in
+    `runs/place_burger_fries/before_expert_fix_2026-12-26/` on meow1, meow2 and meow3.
+  - **Outcome:** 9 of the 10 succeeded. Seeds, trigger steps and ACT's own steps equal the original runs. Failed
+    takeovers: risk 9 -> 2, uniform 4 -> 2.
+  - **Effect on the cuts:** the takeover level stays 28; the rollout level goes from 46 to 45. The risk frame cut
+    now has 4761 training frames, was 3627, so its model has to be retrained and evaluated again. The uniform cuts
+    at 4818 frames and at 28 takeovers and every disagreement cut at those levels are unchanged.
