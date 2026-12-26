@@ -76,6 +76,33 @@ def test_a_risk_model_scores_the_step_just_served() -> None:
     assert server.step_info()["p"] == ([7.0], 0.0, 1)  # t was advanced past the served step
 
 
+def test_ensembling_buffer_is_capped() -> None:
+    head = torch.nn.Linear(4, 2)
+    act = types.SimpleNamespace(
+        policy=types.SimpleNamespace(model=types.SimpleNamespace(action_head=head)),
+        temporal_agg=True,
+        max_timesteps=5000,
+        num_queries=50,
+        state_dim=14,
+        device=torch.device("cpu"),
+        all_time_actions=torch.zeros(1, 1, 1),
+        t=0,
+    )
+    original = policy_server.Model.__init__
+    policy_server.Model.__init__ = lambda self, cfg: setattr(self, "model", act)
+    try:
+        server = ScoredModel({})
+    finally:
+        policy_server.Model.__init__ = original
+
+    assert server.model.max_timesteps == policy_server.MAX_TIMESTEPS
+    assert tuple(server.model.all_time_actions.shape) == (
+        policy_server.MAX_TIMESTEPS,
+        policy_server.MAX_TIMESTEPS + 50,
+        14,
+    )
+
+
 def test_step_info_refuses_without_a_served_step_or_ensembling() -> None:
     for server in (server_at(0, torch.zeros(3, 5, 2)), server_at(2, torch.zeros(3, 5, 2), False)):
         try:
@@ -91,5 +118,6 @@ if __name__ == "__main__":
     test_step_info_scores_the_step_just_served()
     test_features_are_the_output_layers_input_averaged_over_the_chunk()
     test_a_risk_model_scores_the_step_just_served()
+    test_ensembling_buffer_is_capped()
     test_step_info_refuses_without_a_served_step_or_ensembling()
     print("ok")
